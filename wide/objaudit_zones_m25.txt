@@ -1,0 +1,212 @@
+== z21 mean 0.2410 scenes seen: {'z21:stage': 2297}  blank real frames skipped: 12
+camera-following helpers excluded: []
+  band 0: in view   3455  drawn   2597  ratio 0.752
+  band 1: in view   5480  drawn   4706  ratio 0.859
+  band 2: in view   4587  drawn   3884  ratio 0.847
+  band 3: in view   4142  drawn   3483  ratio 0.841
+  band 4: in view   1725  drawn   1216  ratio 0.705
+  band 5: in view    712  drawn    376  ratio 0.528
+  obj 02092580 at (2592, 2096) first f1211: in view 179, drawn 0, bands {5: 45, 4: 71, 3: 18, 2: 15, 1: 15, 0: 15}
+  obj 02092940 at (1568, 2096) first f1509: in view 103, drawn 0, bands {5: 28, 4: 17, 3: 15, 2: 16, 1: 14, 0: 13}
+  obj 020945e0 at (2808, 2688) first f1743: in view 157, drawn 0, bands {5: 10, 4: 18, 3: 12, 2: 13, 1: 55, 0: 49}
+  obj 02094840 at (2808, 2656) first f1743: in view 157, drawn 0, bands {5: 10, 4: 18, 3: 12, 2: 13, 1: 55, 0: 49}
+  obj 02094aa0 at (2840, 2688) first f1748: in view 168, drawn 0, bands {5: 10, 4: 17, 3: 12, 2: 29, 1: 49, 0: 51}
+  obj 02094d00 at (2976, 2584) first f1767: in view 108, drawn 0, bands {5: 10, 4: 5, 1: 36, 0: 7, 2: 23, 3: 27}
+  obj 02092c20 at (3136, 2720) first f1785: in view 344, drawn 0, bands {5: 10, 4: 52, 3: 44, 2: 47, 1: 13, 0: 178}
+  obj 02092ec0 at (3136, 2584) first f1819: in view 273, drawn 0, bands {3: 19, 2: 35, 4: 39, 1: 2, 0: 178}
+  obj 02093780 at (3040, 2512) first f1830: in view 71, drawn 0, bands {1: 21, 2: 19, 3: 31}
+  obj 02094540 at (3712, 2096) first f2620: in view 117, drawn 0, bands {2: 47, 1: 5, 0: 65}
+  obj 02093160 at (3218, 2815) first f1634: in view 86, drawn 11, bands {5: 14, 4: 12, 3: 49, 2: 11}
+  obj 020923a0 at (3616, 2275) first f1211: in view 319, drawn 82, bands {5: 45, 3: 100, 2: 126, 1: 20, 0: 17, 4: 11}
+  obj 02096ec0 at (3657, 2242) first f2410: in view 157, drawn 57, bands {2: 36, 1: 22, 0: 42, 4: 22, 3: 35}
+  obj 020929c0 at (3072, 2512) first f1659: in view 115, drawn 43, bands {3: 22, 2: 60, 1: 16, 4: 17}
+  obj 02097d20 at (4352, 2364) first f2672: in view 203, drawn 76, bands {1: 57, 2: 44, 3: 44, 4: 24, 5: 34}
+  obj 020970a0 at (3738, 2213) first f2364: in view 165, drawn 62, bands {4: 44, 3: 58, 2: 19, 5: 9, 1: 10, 0: 25}
+  obj 02093400 at (4541, 2164) first f2702: in view 244, drawn 92, bands {1: 25, 2: 44, 3: 43, 4: 51, 5: 81}
+  obj 02094980 at (4542, 2138) first f2588: in view 329, drawn 125, bands {4: 104, 3: 69, 2: 66, 1: 19, 0: 10, 5: 61}
+  obj 02096fc0 at (4003, 2288) first f3016: in view 39, drawn 15, bands {0: 24, 1: 15}
+  obj 02092760 at (2576, 2116) first f1509: in view 157, drawn 61, bands {4: 86, 3: 16, 2: 15, 1: 16, 0: 14, 5: 10}
+== z22 mean 0.4753 scenes seen: {'z22:stage': 2297}  blank real frames skipped: 12
+camera-following helpers excluded: []
+  band 0: in view   2966  drawn   2170  ratio 0.732
+  band 1: in view   3801  drawn   2747  ratio 0.723
+  band 2: in view   6080  drawn   4628  ratio 0.761
+  band 3: in view   5117  drawn   4064  ratio 0.794
+  band 4: in view   3197  drawn   2471  ratio 0.773
+  band 5: in view   2112  drawn   1713  ratio 0.811
+  obj 02092ea0 at (3520, 1120) first f943: in view 215, drawn 0, bands {3: 40, 2: 35, 1: 30, 0: 74, 5: 12, 4: 24}
+  obj 02092a00 at (1808, 2080) first f1576: in view 118, drawn 0, bands {5: 10, 4: 14, 3: 12, 2: 15, 1: 52, 0: 15}
+  obj 02092c60 at (1904, 1968) first f1582: in view 99, drawn 0, bands {5: 15, 4: 13, 3: 15, 2: 36, 1: 20}
+  obj 020930a0 at (1968, 1968) first f1591: in view 90, drawn 0, bands {5: 13, 4: 14, 3: 30, 2: 33}
+  obj 02093360 at (2032, 1968) first f1599: in view 82, drawn 0, bands {5: 13, 4: 13, 3: 40, 2: 16}
+  obj 02093960 at (2000, 2016) first f1599: in view 89, drawn 0, bands {5: 9, 4: 15, 3: 41, 2: 24}
+  obj 02093ca0 at (2880, 1352) first f2413: in view 119, drawn 0, bands {5: 4, 4: 59, 3: 24, 2: 2, 1: 12, 0: 18}
+  obj 02092600 at (3136, 1248) first f2490: in view 96, drawn 0, bands {5: 12, 3: 16, 2: 17, 1: 19, 0: 32}
+  obj 02092c40 at (3392, 1144) first f2509: in view 120, drawn 0, bands {5: 13, 4: 17, 3: 23, 2: 28, 1: 22, 0: 17}
+  obj 020934e0 at (3660, 1024) first f2552: in view 192, drawn 0, bands {5: 21, 4: 26, 3: 18, 2: 17, 1: 65, 0: 45}
+  obj 02093820 at (3692, 1024) first f2562: in view 198, drawn 0, bands {5: 19, 4: 23, 3: 19, 2: 47, 1: 39, 0: 51}
+  obj 02093280 at (3660, 992) first f2566: in view 175, drawn 0, bands {5: 7, 4: 26, 3: 18, 2: 17, 1: 62, 0: 45}
+  obj 020958e0 at (4000, 1056) first f2622: in view 165, drawn 0, bands {5: 12, 4: 66, 3: 42, 2: 45}
+  obj 0209cce0 at (4432, 1472) first f2852: in view 112, drawn 0, bands {5: 15, 4: 16, 3: 16, 2: 65}
+  obj 0209d1a0 at (4432, 1600) first f2864: in view 149, drawn 0, bands {5: 8, 4: 33, 3: 43, 2: 65}
+  obj 02095e20 at (4288, 1664) first f2880: in view 150, drawn 0, bands {2: 37, 1: 79, 3: 17, 4: 15, 5: 2}
+  obj 02096440 at (4096, 1740) first f2956: in view 90, drawn 0, bands {0: 34, 1: 18, 2: 15, 3: 14, 4: 9}
+  obj 02096c40 at (3968, 1840) first f2991: in view 87, drawn 0, bands {0: 19, 1: 15, 2: 14, 3: 39}
+  obj 02098340 at (3940, 1920) first f2996: in view 96, drawn 0, bands {0: 17, 1: 16, 2: 13, 3: 50}
+  obj 02093440 at (672, 1968) first f943: in view 161, drawn 1, bands {5: 24, 4: 13, 3: 12, 2: 13, 1: 16, 0: 83}
+  obj 02093260 at (740, 1968) first f961: in view 143, drawn 1, bands {5: 13, 4: 14, 3: 13, 2: 14, 1: 89}
+  obj 02093100 at (3570, 1156) first f2549: in view 53, drawn 1, bands {3: 53}
+  obj 02093bc0 at (2096, 1968) first f943: in view 95, drawn 20, bands {0: 20, 5: 13, 4: 34, 3: 28}
+  obj 02093620 at (3072, 2220) first f968: in view 356, drawn 90, bands {5: 22, 4: 66, 3: 102, 2: 49, 1: 79, 0: 38}
+  obj 02093de0 at (3913, 1942) first f2942: in view 56, drawn 15, bands {2: 56}
+  obj 02093080 at (820, 1986) first f943: in view 65, drawn 18, bands {2: 37, 1: 13, 0: 14, 3: 1}
+  obj 02092e40 at (2848, 2736) first f1580: in view 174, drawn 58, bands {5: 9, 4: 26, 3: 26, 2: 55, 1: 58}
+  obj 02093da0 at (2868, 2797) first f943: in view 277, drawn 99, bands {5: 24, 4: 26, 3: 48, 2: 37, 1: 35, 0: 107}
+  obj 02095680 at (3904, 848) first f1780: in view 136, drawn 50, bands {3: 40, 2: 37, 1: 39, 0: 14, 4: 6}
+  obj 020939e0 at (628, 1986) first f943: in view 43, drawn 17, bands {0: 25, 3: 2, 2: 13, 1: 3}
+  obj 020929e0 at (4064, 1648) first f2502: in view 198, drawn 90, bands {4: 20, 3: 17, 2: 34, 1: 50, 0: 64, 5: 13}
+  obj 02093a80 at (4144, 1824) first f2607: in view 301, drawn 145, bands {5: 32, 4: 30, 3: 60, 2: 49, 1: 81, 0: 49}
+== z31 mean 0.9919 scenes seen: {'z31:stage': 2292}  blank real frames skipped: 11
+camera-following helpers excluded: []
+  band 0: in view      0  drawn      0  ratio 0.000
+  band 1: in view      0  drawn      0  ratio 0.000
+  band 2: in view      0  drawn      0  ratio 0.000
+  band 3: in view      0  drawn      0  ratio 0.000
+  band 4: in view    100  drawn    100  ratio 1.000
+  band 5: in view      0  drawn      0  ratio 0.000
+== z32 mean 0.9878 scenes seen: {'z32:stage': 2292}  blank real frames skipped: 11
+camera-following helpers excluded: []
+  band 0: in view      0  drawn      0  ratio 0.000
+  band 1: in view      0  drawn      0  ratio 0.000
+  band 2: in view     50  drawn     50  ratio 1.000
+  band 3: in view    201  drawn    201  ratio 1.000
+  band 4: in view    239  drawn    239  ratio 1.000
+  band 5: in view     47  drawn     47  ratio 1.000
+== z41 mean 0.8751 scenes seen: {'z41:stage': 2293}  blank real frames skipped: 16
+camera-following helpers excluded: []
+  band 0: in view   1225  drawn    951  ratio 0.776
+  band 1: in view   2364  drawn   2263  ratio 0.957
+  band 2: in view   1665  drawn   1439  ratio 0.864
+  band 3: in view   1601  drawn   1459  ratio 0.911
+  band 4: in view   2086  drawn   2078  ratio 0.996
+  band 5: in view    437  drawn    434  ratio 0.993
+  obj 02092d40 at (3328, 768) first f1928: in view 161, drawn 0, bands {2: 56, 1: 30, 0: 75}
+  obj 02092ae0 at (3328, 736) first f1945: in view 144, drawn 0, bands {2: 39, 1: 30, 0: 75}
+  obj 02093ec0 at (4816, 1384) first f1670: in view 232, drawn 59, bands {3: 2, 2: 89, 1: 62, 0: 79}
+  obj 02093000 at (4848, 1536) first f1629: in view 112, drawn 49, bands {3: 64, 2: 12, 1: 36}
+== z42 mean 0.7922 scenes seen: {'z42:stage': 2293}  blank real frames skipped: 12
+camera-following helpers excluded: []
+  band 0: in view   3258  drawn   1042  ratio 0.320
+  band 1: in view   3111  drawn    350  ratio 0.113
+  band 2: in view   1620  drawn   1133  ratio 0.699
+  band 3: in view   5535  drawn   4898  ratio 0.885
+  band 4: in view    389  drawn    329  ratio 0.846
+  band 5: in view     51  drawn      2  ratio 0.039
+  obj 02092900 at (4160, 1444) first f1920: in view 1164, drawn 0, bands {5: 10, 4: 12, 3: 12, 2: 186, 1: 20, 0: 924}
+  obj 02092b60 at (4288, 1504) first f1934: in view 1266, drawn 0, bands {5: 10, 4: 12, 3: 184, 2: 28, 1: 916, 0: 116}
+  obj 02092dc0 at (4288, 1536) first f1934: in view 1266, drawn 0, bands {5: 10, 4: 12, 3: 184, 2: 28, 1: 916, 0: 116}
+  obj 02093020 at (4320, 1536) first f1938: in view 1262, drawn 0, bands {5: 9, 4: 12, 3: 181, 2: 38, 1: 906, 0: 116}
+  obj 02092520 at (4128, 1444) first f1902: in view 1179, drawn 11, bands {3: 14, 2: 199, 5: 10, 4: 12, 0: 944}
+  obj 02092420 at (3316, 1778) first f1795: in view 64, drawn 2, bands {3: 64}
+== z51 mean 0.9734 scenes seen: {'z51:stage': 2299}  blank real frames skipped: 11
+camera-following helpers excluded: []
+  band 0: in view   5762  drawn   5024  ratio 0.872
+  band 1: in view  13465  drawn  13330  ratio 0.990
+  band 2: in view   7219  drawn   7173  ratio 0.994
+  band 3: in view   3997  drawn   3881  ratio 0.971
+  band 4: in view   2052  drawn   1733  ratio 0.845
+  band 5: in view   1863  drawn    457  ratio 0.245
+  obj 020949a0 at (4480, 768) first f2281: in view 34, drawn 0, bands {5: 10, 4: 13, 3: 11}
+  obj 02094c00 at (4544, 832) first f2288: in view 35, drawn 0, bands {5: 10, 4: 13, 3: 12}
+  obj 02094e60 at (4576, 832) first f2292: in view 31, drawn 0, bands {5: 10, 4: 13, 3: 8}
+  obj 020950c0 at (4744, 1224) first f2322: in view 878, drawn 0, bands {4: 264, 5: 610, 3: 4}
+  obj 020937e0 at (4260, 1248) first f2325: in view 871, drawn 0, bands {0: 738, 1: 133}
+  obj 02092de0 at (4792, 1468) first f2441: in view 758, drawn 0, bands {5: 755, 4: 3}
+== z52 mean 0.9567 scenes seen: {'z52:stage': 2297}  blank real frames skipped: 28
+camera-following helpers excluded: []
+  band 0: in view    956  drawn    861  ratio 0.901
+  band 1: in view   1458  drawn   1349  ratio 0.925
+  band 2: in view   1999  drawn   1726  ratio 0.863
+  band 3: in view   1263  drawn    984  ratio 0.779
+  band 4: in view    639  drawn    481  ratio 0.753
+  band 5: in view    476  drawn    354  ratio 0.744
+  obj 02092da0 at (2112, 2080) first f1709: in view 79, drawn 0, bands {2: 52, 1: 15, 0: 12}
+  obj 02093580 at (2240, 2080) first f1709: in view 93, drawn 0, bands {3: 56, 2: 12, 1: 25}
+  obj 020931c0 at (2368, 2048) first f1711: in view 93, drawn 0, bands {4: 58, 3: 9, 2: 26}
+  obj 02092b60 at (3026, 2372) first f1766: in view 118, drawn 0, bands {3: 83, 2: 35}
+  obj 02093a40 at (2464, 1760) first f1795: in view 42, drawn 0, bands {2: 22, 1: 10, 0: 10}
+  obj 02094240 at (2624, 1760) first f1795: in view 55, drawn 0, bands {4: 15, 3: 11, 2: 9, 1: 11, 0: 9}
+  obj 02094be0 at (2752, 1760) first f1795: in view 55, drawn 0, bands {5: 17, 4: 10, 3: 10, 2: 18}
+  obj 02097720 at (2896, 2336) first f1862: in view 43, drawn 0, bands {3: 15, 2: 7, 1: 10, 0: 11}
+  obj 02092fc0 at (5120, 2452) first f2618: in view 117, drawn 0, bands {5: 28, 4: 23, 3: 17, 2: 17, 1: 16, 0: 16}
+  obj 02092ae0 at (5196, 2232) first f2635: in view 77, drawn 0, bands {5: 27, 4: 18, 3: 17, 2: 15}
+  obj 02095220 at (5348, 2248) first f2667: in view 52, drawn 0, bands {5: 19, 4: 17, 3: 16}
+  obj 02095700 at (5432, 2296) first f2681: in view 57, drawn 0, bands {5: 17, 4: 17, 3: 15, 2: 8}
+  obj 02097c80 at (5853, 2431) first f2819: in view 22, drawn 2, bands {3: 22}
+== z61 mean 0.9959 scenes seen: {'z61:stage': 2294}  blank real frames skipped: 12
+camera-following helpers excluded: []
+  band 0: in view      0  drawn      0  ratio 0.000
+  band 1: in view      0  drawn      0  ratio 0.000
+  band 2: in view      0  drawn      0  ratio 0.000
+  band 3: in view      0  drawn      0  ratio 0.000
+  band 4: in view      0  drawn      0  ratio 0.000
+  band 5: in view      0  drawn      0  ratio 0.000
+== z62 mean 0.9865 scenes seen: {'z62:stage': 2296}  blank real frames skipped: 12
+camera-following helpers excluded: []
+  band 0: in view      0  drawn      0  ratio 0.000
+  band 1: in view      0  drawn      0  ratio 0.000
+  band 2: in view      0  drawn      0  ratio 0.000
+  band 3: in view      0  drawn      0  ratio 0.000
+  band 4: in view      0  drawn      0  ratio 0.000
+  band 5: in view      0  drawn      0  ratio 0.000
+== z71 mean 0.9797 scenes seen: {'z71:stage': 2294}  blank real frames skipped: 27
+camera-following helpers excluded: []
+  band 0: in view   1227  drawn    761  ratio 0.620
+  band 1: in view   1476  drawn    911  ratio 0.617
+  band 2: in view   1558  drawn    615  ratio 0.395
+  band 3: in view   1794  drawn    936  ratio 0.522
+  band 4: in view   1415  drawn    578  ratio 0.408
+  band 5: in view    972  drawn    114  ratio 0.117
+  obj 02092480 at (1416, 448) first f1516: in view 108, drawn 0, bands {5: 31, 4: 39, 3: 31, 2: 7}
+  obj 020926e0 at (1416, 512) first f1516: in view 108, drawn 0, bands {5: 31, 4: 39, 3: 31, 2: 7}
+  obj 02092940 at (1416, 576) first f1516: in view 108, drawn 0, bands {5: 31, 4: 39, 3: 31, 2: 7}
+  obj 02092f80 at (1416, 384) first f1598: in view 26, drawn 0, bands {3: 3, 4: 11, 5: 12}
+  obj 02093740 at (1152, 256) first f1623: in view 131, drawn 0, bands {3: 14, 4: 32, 5: 50, 2: 2, 1: 17, 0: 16}
+  obj 020939a0 at (736, 256) first f1624: in view 139, drawn 0, bands {0: 32, 1: 37, 2: 70}
+  obj 02093c00 at (760, 168) first f1643: in view 122, drawn 0, bands {1: 26, 2: 67, 3: 11, 0: 18}
+  obj 02093e60 at (832, 168) first f1643: in view 122, drawn 0, bands {2: 36, 3: 61, 1: 19, 0: 6}
+  obj 020940c0 at (896, 168) first f1643: in view 122, drawn 0, bands {2: 22, 3: 52, 4: 34, 1: 14}
+  obj 02094320 at (960, 168) first f1643: in view 131, drawn 0, bands {3: 31, 4: 68, 2: 19, 1: 4, 0: 9}
+  obj 02094580 at (1152, 168) first f1643: in view 111, drawn 0, bands {5: 47, 4: 20, 3: 9, 2: 2, 1: 17, 0: 16}
+  obj 020947e0 at (1024, 168) first f1643: in view 140, drawn 0, bands {4: 46, 5: 44, 3: 20, 2: 12, 0: 18}
+  obj 02094a40 at (1088, 168) first f1643: in view 148, drawn 0, bands {4: 29, 5: 73, 3: 18, 2: 2, 1: 9, 0: 17}
+  obj 02092600 at (1416, 512) first f1817: in view 263, drawn 0, bands {0: 18, 5: 81, 4: 50, 3: 45, 2: 69}
+  obj 02092860 at (1416, 576) first f1831: in view 249, drawn 0, bands {0: 4, 5: 81, 4: 50, 3: 45, 2: 69}
+  obj 02092a60 at (4800, 1824) first f2458: in view 86, drawn 0, bands {2: 10, 1: 76}
+  obj 02092cc0 at (4672, 1824) first f2458: in view 86, drawn 0, bands {1: 8, 0: 78}
+  obj 02093180 at (5024, 1824) first f2458: in view 86, drawn 0, bands {4: 9, 3: 77}
+  obj 02092ea0 at (1416, 384) first f2809: in view 175, drawn 0, bands {3: 18, 4: 37, 5: 67, 2: 53}
+  obj 020936a0 at (1152, 256) first f2831: in view 236, drawn 0, bands {3: 34, 4: 79, 5: 99, 0: 19, 1: 5}
+  obj 020949a0 at (736, 256) first f2838: in view 111, drawn 0, bands {0: 37, 1: 58, 2: 16}
+  obj 02093900 at (896, 168) first f2842: in view 115, drawn 0, bands {1: 4, 2: 36, 3: 75}
+  obj 02093b60 at (960, 168) first f2842: in view 115, drawn 0, bands {2: 18, 3: 86, 4: 11}
+  obj 02093dc0 at (1152, 168) first f2842: in view 115, drawn 0, bands {4: 28, 5: 87}
+  obj 02094020 at (1024, 168) first f2842: in view 115, drawn 0, bands {2: 2, 3: 30, 4: 83}
+  obj 02094280 at (1088, 168) first f2842: in view 115, drawn 0, bands {3: 14, 4: 64, 5: 37}
+  obj 02094740 at (736, 168) first f2842: in view 67, drawn 0, bands {0: 10, 1: 41, 2: 16}
+  obj 02094b20 at (736, 256) first f3052: in view 90, drawn 0, bands {0: 36, 1: 54}
+  obj 02094660 at (832, 168) first f3059: in view 48, drawn 0, bands {1: 11, 2: 37}
+  obj 020948c0 at (736, 168) first f3059: in view 48, drawn 0, bands {0: 8, 1: 40}
+  obj 020923a0 at (1416, 448) first f1653: in view 468, drawn 116, bands {0: 62, 1: 60, 5: 84, 4: 58, 3: 106, 2: 98}
+  obj 020944e0 at (1178, 510) first f2842: in view 92, drawn 24, bands {0: 6, 1: 25, 2: 40, 3: 15, 4: 6}
+  obj 02093100 at (760, 168) first f2806: in view 165, drawn 48, bands {2: 84, 3: 20, 4: 21, 1: 35, 5: 1, 0: 4}
+  obj 02092f20 at (4928, 1824) first f2164: in view 163, drawn 52, bands {3: 19, 2: 84, 1: 9, 0: 51}
+== z72 mean 0.9500 scenes seen: {'z72:stage': 2295}  blank real frames skipped: 27
+camera-following helpers excluded: []
+  band 0: in view    218  drawn    218  ratio 1.000
+  band 1: in view    398  drawn    393  ratio 0.987
+  band 2: in view   1109  drawn   1073  ratio 0.968
+  band 3: in view   1338  drawn   1307  ratio 0.977
+  band 4: in view    624  drawn    624  ratio 1.000
+  band 5: in view    111  drawn    111  ratio 1.000
+  obj 02093a20 at (1571, 1486) first f1644: in view 33, drawn 15, bands {2: 33}

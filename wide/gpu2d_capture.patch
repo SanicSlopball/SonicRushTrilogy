@@ -1,0 +1,48 @@
+diff --git a/src/GPU2D_Soft.cpp b/src/GPU2D_Soft.cpp
+index 5adc5450..4b747bd3 100644
+--- a/src/GPU2D_Soft.cpp
++++ b/src/GPU2D_Soft.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include "GPU_Soft.h"
+ #include "GPU_ColorOp.h"
++#include "TraceOracle.h"
+ 
+ namespace melonDS
+ {
+@@ -345,6 +346,35 @@ void SoftRenderer2D::DrawScanline_BGOBJ(u32 line, u32* dst)
+         case 7: DrawScanlineBGMode7(line); break;
+     }
+ 
++    if (TraceOracle::CapOn && line < 192)
++    {
++        { u16* L = TraceOracle::CapLine[GPU2D.Num][line];
++          for (int k = 0; k < 4; k++) { L[k] = GPU2D.BGXPos[k]; L[4 + k] = GPU2D.BGYPos[k]; }
++          L[8] = GPU2D.BlendCnt; L[9] = GPU2D.EVA | (GPU2D.EVB << 8); L[10] = GPU2D.EVY; L[11] = GPU2D.Num ? GPU.MasterBrightnessB : GPU.MasterBrightnessA;
++          u16* bp = (u16*)&GPU.Palette[GPU2D.Num ? 0x400 : 0]; u32 sum = 0; for (int k = 0; k < 256; k++) sum = sum * 31 + bp[k]; L[12] = (u16)(sum ^ (sum >> 16));
++          L[13] = (u16)GPU2D.DispCnt; L[14] = GPU2D.BGCnt[1]; L[15] = GPU2D.BGCnt[2];
++          for (int k = 0; k < 2; k++) { s32 xr = GPU2D.BGXRef[k], yr = GPU2D.BGYRef[k]; L[16 + 4*k] = (u16)xr; L[17 + 4*k] = (u16)(xr >> 16); L[18 + 4*k] = (u16)yr; L[19 + 4*k] = (u16)(yr >> 16); } }   /* BG2/BG3 affine reference points (24.8) */
++        u32* co = &TraceOracle::CapObj[GPU2D.Num][line * 256]; u32* c3 = &TraceOracle::CapD3[GPU2D.Num][line * 256];
++        u16* opal = (u16*)&GPU.Palette[GPU2D.Num ? 0x600 : 0x200]; u16* oext = GPU2D.GetOBJExtPal();
++        auto x8 = [](u32 v) { return (v << 2) | (v >> 4); };
++        for (int i = 0; i < 256; i++)
++        {
++            co[i] = 0; c3[i] = 0;
++            u32 p = OBJLine[i];
++            if ((GPU2D.DispCnt & 0x1000) && (p & OBJ_IsOpaque))
++            {
++                u16 color = (p & OBJ_DirectColor) ? (p & 0x7FFF) : ((p & OBJ_StandardPal) ? opal[p & 0xFF] : oext[p & 0xFFF]);
++                u32 r = (color & 0x1F) << 1, g2 = ((color & 0x3E0) >> 4) | ((color & 0x8000) >> 15), b = (color & 0x7C00) >> 9;
++                co[i] = 0x80000000u | (((p >> 16) & 3) << 24) | x8(r) | (x8(g2) << 8) | (x8(b) << 16);
++            }
++            if (GPU2D.Num == 0 && (GPU2D.DispCnt & 0x8) && (GPU2D.DispCnt & 0x100))
++            {
++                u32 c = Parent.Output3D[i];
++                if (c >> 24) c3[i] = ((c >> 24) << 24) | x8(c & 0x3F) | (x8((c >> 8) & 0x3F) << 8) | (x8((c >> 16) & 0x3F) << 16);
++            }
++        }
++    }
++
+     // color special effects
+     // can likely be optimized
+ 

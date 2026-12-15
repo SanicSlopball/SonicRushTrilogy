@@ -1,0 +1,11 @@
+# Windows cross build with zig (pip package ziglang) as a mingw-w64 compiler; wrappers in /opt/zigmingw/bin (Addendum 117).
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_C_COMPILER /opt/zigmingw/bin/x86_64-w64-mingw32-clang)
+set(CMAKE_CXX_COMPILER /opt/zigmingw/bin/x86_64-w64-mingw32-clang++)
+set(CMAKE_AR /opt/zigmingw/bin/x86_64-w64-mingw32-ar)
+set(CMAKE_RANLIB /opt/zigmingw/bin/x86_64-w64-mingw32-ranlib)
+set(CMAKE_RC_COMPILER /opt/zigmingw/bin/x86_64-w64-mingw32-windres)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

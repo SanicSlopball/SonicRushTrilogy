@@ -1,0 +1,14 @@
+# Game data: never commit
+*.nds
+*.sav
+*.mst
+wide/supermodels/*.bin
+# Local files
+wide/settings.json
+wide/logs/
+wide/states/
+wide/perf_log.txt
+wide/direct_gl_log.txt
+__pycache__/
+melonDS/build*/
+melonDS/wideworker

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Colors full audit per stage index: cfull.sh IDX...
+cd /home/claude/proj/src81/wide
+RN=${RN:-3800}; EV=${EV:-60}
+for i in "$@"; do
+  o=/home/claude/proj/runs/cbw/${P:-f}_$i; mkdir -p $o; cp /home/claude/proj/saves/user_scol_from_state.sav $o/t.sav
+  SR_LOGDIR=$o SR_REALDUMP=1 SR_ANTISTUCK=1 SR_HEAPLOG=1 SR_SYNCLOG=1 SR_TIMELOG=$o/time.log SR_SEAMLOG=$o/seam.txt SR_OBJMASKLOG=$o/om.bin SDL_VIDEODRIVER=dummy timeout 5400 python3 wideplay.py ../scol.nds --exe ../melonDS/wideworker --save $o/t.sav --script ../../runs/csg/csg3.txt --jump-at 5:$i --cheats super,rings,lives --frames $RN --out $o --from 300 --every $EV --mute --check > $o/log.txt 2>&1
+  echo "${P:-f}_$i crash=$(cat $o/worker_*.log 2>/dev/null | grep -c "CRASH ") guard=$(grep -c MEMGUARD $o/worker_+0.log) minbig=$(grep HEAP $o/worker_+0.log | tail -1 | grep -o "min big [0-9]*") rc=$? $(grep -E 'SYNC' $o/log.txt | tail -1) $(grep -c Traceback $o/log.txt)t $(grep -o "fidelity.*" $o/log.txt | head -1 | cut -c1-60) | $(grep -o "scenes seen.*" $o/log.txt | cut -c1-120)"
+done

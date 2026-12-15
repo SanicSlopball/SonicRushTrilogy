@@ -1,0 +1,25 @@
+z11 scenes seen: {'z11:stage': 625}  blank real frames skipped: 38 | mean 0.9970 >= 0.99: 405 of 438
+z12 scenes seen: {'z12:stage': 596}  blank real frames skipped: 11 | mean 0.9833 >= 0.99: 303 of 447
+z13 scenes seen: {'z13:boss': 688}  blank real frames skipped: 156 | mean 0.9723 >= 0.99: 517 of 532
+z21 scenes seen: {'z21:stage': 597}  blank real frames skipped: 12 | mean 0.1501 >= 0.99: 1 of 482
+z22 scenes seen: {'z22:stage': 597}  blank real frames skipped: 12 | mean 0.0859 >= 0.99: 0 of 528
+z23 scenes seen: {'z23:boss': 688}  blank real frames skipped: 177 | mean 0.9693 >= 0.99: 480 of 511
+z31 scenes seen: {'z31:stage': 592}  blank real frames skipped: 11 | mean 0.9907 >= 0.99: 405 of 528
+z32 scenes seen: {'z32:stage': 592}  blank real frames skipped: 11 | mean 0.9724 >= 0.99: 144 of 483
+z33 scenes seen: {'z33:boss': 688}  blank real frames skipped: 156 | mean 0.9640 >= 0.99: 25 of 532
+z41 scenes seen: {'z41:stage': 594}  blank real frames skipped: 11 | mean 0.9393 >= 0.99: 194 of 459
+z42 scenes seen: {'z42:stage': 592}  blank real frames skipped: 30 | mean 0.7787 >= 0.99: 30 of 407
+z43 scenes seen: {'z43:boss': 688}  blank real frames skipped: 156 | mean 0.9704 >= 0.99: 517 of 532
+z51 scenes seen: {'z51:stage': 599}  blank real frames skipped: 11 | mean 0.9641 >= 0.99: 366 of 528
+z52 scenes seen: {'z52:stage': 598}  blank real frames skipped: 11 | mean 0.9712 >= 0.99: 347 of 528
+z53 scenes seen: {'z53:boss': 688}  blank real frames skipped: 156 | mean 0.9728 >= 0.99: 517 of 532
+z61 scenes seen: {'z61:stage': 594}  blank real frames skipped: 31 | mean 0.0793 >= 0.99: 0 of 1
+z62 scenes seen: {'z62:stage': 596}  blank real frames skipped: 12 |  
+z63 scenes seen: {'z63:boss': 688}  blank real frames skipped: 175 | mean 0.9788 >= 0.99: 480 of 513
+z71 scenes seen: {'z71:stage': 595}  blank real frames skipped: 11 | mean 0.9965 >= 0.99: 439 of 510
+z72 scenes seen: {'z72:stage': 595}  blank real frames skipped: 19 | mean 0.9497 >= 0.99: 83 of 350
+z73 scenes seen: {'z73:boss': 688}  blank real frames skipped: 147 | mean 0.9729 >= 0.99: 520 of 541
+z81 scenes seen: {'z81:stage': 603}  blank real frames skipped: 2 | mean 0.9666 >= 0.99: 449 of 601
+z82 scenes seen: {'z82:stage': 597}  blank real frames skipped: 2 | mean 0.9283 >= 0.99: 273 of 516
+z83 scenes seen: {'z83:boss': 688}  blank real frames skipped: 168 | mean 0.9618 >= 0.99: 480 of 520
+SWEEP DONE

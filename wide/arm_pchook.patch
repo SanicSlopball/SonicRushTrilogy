@@ -1,0 +1,20 @@
+diff --git a/src/ARM.cpp b/src/ARM.cpp
+index 3937a994..5f0d680d 100644
+--- a/src/ARM.cpp
++++ b/src/ARM.cpp
+@@ -22,6 +22,7 @@
+ #include "NDS.h"
+ #include "DSi.h"
+ #include "ARM.h"
++#include "TraceOracle.h"
+ #include "ARMInterpreter.h"
+ #include "AREngine.h"
+ #include "ARMJIT.h"
+@@ -684,6 +685,7 @@ void ARMv5::Execute()
+                 NextInstr[0] = NextInstr[1];
+                 NextInstr[1] = CodeRead32(R[15], false);
+ 
++                if (TraceOracle::HookActive) TraceOracle::PCHook(R, R[15] - 8);
+                 // actually execute
+                 if (CheckCondition(CurInstr >> 28))
+                 {

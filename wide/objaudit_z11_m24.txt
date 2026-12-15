@@ -1,0 +1,57 @@
+frames with views 8049, with live objects 6384, with conversions 7985
+lag 0: drawn/in-view 0.917
+lag 1: drawn/in-view 0.917
+lag 2: drawn/in-view 0.917
+lag 3: drawn/in-view 0.917
+
+using lag 0
+drawn ratio by horizontal sixth of the view (0 = far left .. 5 = far right):
+  band 0: in view  26764  drawn  23996  ratio 0.897
+  band 1: in view  22106  drawn  20779  ratio 0.940
+  band 2: in view  23732  drawn  21749  ratio 0.916
+  band 3: in view  24700  drawn  23603  ratio 0.956
+  band 4: in view  16511  drawn  14841  ratio 0.899
+  band 5: in view  11059  drawn   9598  ratio 0.868
+most common offset between a not-drawn object and the nearest converted sprite: [((54, 12), 1081), ((54, -20), 928), ((80, 72), 580), ((120, 8), 474), ((56, 80), 344)]
+
+objects in view >= 20 frames but drawn < 50% of them: 45 of 550
+  obj 02098940 at (3592, 1984) first f1427: in view 120, drawn 0, bands {5: 5, 4: 27, 3: 19, 2: 7, 1: 30, 0: 32}
+  obj 020941c0 at (4800, 1912) first f1639: in view 55, drawn 0, bands {5: 10, 4: 6, 0: 39}
+  obj 02095520 at (5056, 2016) first f1730: in view 103, drawn 0, bands {2: 57, 1: 26, 0: 20}
+  obj 02094ee0 at (5056, 2016) first f3034: in view 103, drawn 0, bands {2: 56, 1: 27, 0: 20}
+  obj 020937e0 at (5056, 2016) first f8254: in view 103, drawn 0, bands {2: 56, 1: 27, 0: 20}
+  obj 02093040 at (3968, 1840) first f1481: in view 100, drawn 1, bands {5: 6, 4: 16, 3: 26, 2: 19, 1: 17, 0: 16}
+  obj 02094000 at (5312, 1888) first f3048: in view 212, drawn 26, bands {4: 50, 3: 24, 2: 18, 1: 17, 0: 103}
+  obj 02094fa0 at (5312, 1888) first f6963: in view 211, drawn 26, bands {4: 50, 3: 24, 2: 18, 1: 17, 0: 102}
+  obj 02095680 at (6584, 2496) first f1291: in view 31, drawn 4, bands {5: 16, 4: 15}
+  obj 02096420 at (5312, 1888) first f1744: in view 199, drawn 26, bands {4: 50, 3: 24, 2: 18, 1: 17, 0: 90}
+  obj 020960e0 at (3776, 1728) first f2834: in view 401, drawn 56, bands {2: 61, 1: 86, 0: 150, 5: 6, 4: 74, 3: 24}
+  obj 02094c20 at (6440, 2264) first f1494: in view 131, drawn 22, bands {2: 29, 5: 29, 4: 24, 3: 19, 1: 15, 0: 15}
+  obj 02095e40 at (3776, 1728) first f4065: in view 69, drawn 12, bands {2: 26, 1: 23, 0: 20}
+  obj 02095ae0 at (1856, 616) first f1112: in view 173, drawn 34, bands {5: 1, 4: 12, 3: 12, 2: 104, 1: 24, 0: 20}
+  obj 02095c00 at (3904, 1824) first f2824: in view 85, drawn 17, bands {3: 28, 2: 22, 1: 18, 0: 17}
+  obj 020960a0 at (3904, 1824) first f4130: in view 85, drawn 17, bands {3: 29, 2: 22, 1: 17, 0: 17}
+  obj 02094d40 at (5312, 1920) first f6959: in view 215, drawn 49, bands {4: 54, 3: 24, 2: 18, 1: 17, 0: 102}
+  obj 02098ae0 at (3592, 1984) first f4034: in view 307, drawn 72, bands {5: 12, 4: 51, 3: 35, 2: 43, 1: 68, 0: 98}
+  obj 02092de0 at (5632, 1952) first f1525: in view 381, drawn 90, bands {3: 69, 2: 180, 1: 53, 0: 49, 5: 13, 4: 17}
+  obj 02095e80 at (5312, 1920) first f5654: in view 206, drawn 49, bands {4: 54, 3: 24, 2: 18, 1: 17, 0: 93}
+  obj 020961c0 at (5312, 1920) first f1740: in view 203, drawn 49, bands {4: 54, 3: 24, 2: 18, 1: 17, 0: 90}
+  obj 02098c80 at (3592, 1984) first f4506: in view 304, drawn 74, bands {1: 69, 2: 44, 0: 93, 5: 12, 4: 48, 3: 38}
+  obj 02094760 at (5632, 1952) first f4430: in view 296, drawn 77, bands {5: 13, 4: 16, 3: 44, 2: 160, 1: 31, 0: 32}
+  obj 02095be0 at (3904, 1824) first f5411: in view 92, drawn 24, bands {3: 36, 2: 21, 1: 18, 0: 17}
+  obj 02097ea0 at (3560, 1984) first f2726: in view 116, drawn 31, bands {5: 6, 4: 20, 3: 23, 2: 8, 1: 10, 0: 49}
+  obj 02097f00 at (3560, 1984) first f4032: in view 116, drawn 31, bands {5: 6, 4: 20, 3: 23, 2: 8, 1: 11, 0: 48}
+  obj 02094700 at (5632, 1952) first f8345: in view 297, drawn 81, bands {5: 13, 4: 17, 3: 44, 2: 163, 1: 28, 0: 32}
+  obj 02098140 at (3560, 1960) first f1425: in view 113, drawn 31, bands {5: 5, 4: 22, 3: 24, 2: 7, 1: 11, 0: 44}
+  obj 02098100 at (3560, 1960) first f2726: in view 225, drawn 62, bands {5: 12, 4: 39, 3: 47, 2: 16, 1: 20, 0: 91}
+  obj 02097ec0 at (3560, 1984) first f5337: in view 232, drawn 64, bands {5: 12, 4: 38, 3: 48, 2: 16, 1: 20, 0: 98}
+  obj 02098160 at (3560, 1960) first f4032: in view 112, drawn 31, bands {5: 6, 4: 20, 3: 23, 2: 8, 1: 11, 0: 44}
+  obj 020928c0 at (5632, 1952) first f7040: in view 297, drawn 88, bands {5: 13, 4: 17, 3: 42, 2: 172, 1: 22, 0: 31}
+  obj 0209b300 at (5632, 1952) first f1821: in view 296, drawn 97, bands {5: 13, 4: 17, 3: 26, 2: 182, 1: 27, 0: 31}
+  obj 020938e0 at (5664, 2005) first f4354: in view 280, drawn 97, bands {4: 49, 3: 64, 2: 48, 1: 20, 0: 99}
+  obj 02092c20 at (5112, 1728) first f5437: in view 168, drawn 60, bands {5: 18, 4: 24, 3: 19, 2: 66, 1: 26, 0: 15}
+  obj 02094d60 at (5056, 2016) first f1409: in view 331, drawn 120, bands {3: 32, 2: 80, 1: 60, 0: 64, 5: 55, 4: 40}
+  obj 02098120 at (3560, 1960) first f1916: in view 254, drawn 94, bands {0: 120, 5: 12, 4: 38, 3: 48, 2: 16, 1: 20}
+  obj 02093fc0 at (3776, 1728) first f5435: in view 197, drawn 73, bands {3: 32, 2: 41, 1: 84, 0: 40}
+  obj 020938c0 at (4224, 1920) first f1360: in view 111, drawn 43, bands {5: 16, 4: 20, 3: 31, 2: 15, 1: 15, 0: 14}
+  obj 02098380 at (3752, 2096) first f5347: in view 196, drawn 80, bands {5: 64, 4: 14, 3: 16, 2: 102}

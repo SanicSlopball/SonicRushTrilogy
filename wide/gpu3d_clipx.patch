@@ -1,0 +1,28 @@
+diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
+index 3272a349..26ca065b 100644
+--- a/src/GPU3D.cpp
++++ b/src/GPU3D.cpp
+@@ -16,6 +16,7 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#include <cstdlib>
+ #include <stdio.h>
+ #include <string.h>
+ #include <algorithm>
+@@ -26,6 +27,7 @@
+ #include "Platform.h"
+ #include "GPU3D.h"
+ 
++int ClipXPx = 0;   // set by wideworker per frame (boss arenas only)
+ namespace melonDS
+ {
+ using Platform::Log;
+@@ -1347,6 +1349,7 @@ void GPU3D::SubmitVertex() noexcept
+     vertextrans->Position[1] = (vertex[0]*ClipMatrix[1] + vertex[1]*ClipMatrix[5] + vertex[2]*ClipMatrix[9] + vertex[3]*ClipMatrix[13]) >> 12;
+     vertextrans->Position[2] = (vertex[0]*ClipMatrix[2] + vertex[1]*ClipMatrix[6] + vertex[2]*ClipMatrix[10] + vertex[3]*ClipMatrix[14]) >> 12;
+     vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;
++    if (ClipXPx) vertextrans->Position[0] -= (s32)(((s64)vertextrans->Position[3] * ClipXPx) / 128);   // widescreen: shift 3D window by ClipXPx screen px
+ 
+     // this probably shouldn't be.
+     // the way color is handled during clipping needs investigation. TODO
