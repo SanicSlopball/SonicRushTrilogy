@@ -20,12 +20,12 @@ It uses each game's own terrain, backdrops, sprites and 3D models, and draws the
   128-sprite limit is lifted.
 - **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. Menus, cut-scenes and results screens are included.
 - **HUD moved to the corners** of the wide view.
-- **Sonic Colors widescreen bosses.** Both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own
-  files. Toggle it in F2; it is on by default.
+- **Widescreen bosses.** In Sonic Rush and Rush Adventure, the boss takes up the full screen in a 16:9 setup. In rare cases, the screen will flip between the view of the upper and lower screens in Rush Adventure as necessary, when Sonic moves between them. In Sonic Colors, Both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own
+  files. Toggle it in F2; it is on by default in Colors, has to be toggled on in Rush Adventure (off by default), and is the only default mode in Sonic Rush.
 - **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your ROM
   the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
 - **Menus and the touch screen** are shown as the DS screens at their own aspect ratio, and the mouse acts as the stylus.
-- **Save states, a launcher and gamepad support.**
+- **Save states, press f5 to save, f9 to load the save, a launcher and gamepad support.**
 
 ## Requirements
 
@@ -61,11 +61,10 @@ screenshot, and Esc quits.
 ## Options
 
 **Graphics (F1)**
-- *3D resolution*: Off / 2x / 3x / 4x. Restart the game after changing it.
+- *3D resolution*: Off / 2x / 3x / 4x. Restart the game after changing it. Enabled within the F1 menu's settings.
 - *Display path*: Direct OpenGL (the default) or Compatible. If Direct OpenGL fails to start, the next start falls back to Compatible.
-- *Colors view*: Unsqueezed (the default) or as on the DS.
 
-**Cheats (F2)**: level select, unlimited rings and lives, Super forms, unlock emeralds, and (Colors only) Widescreen bosses.
+**Cheats (F2)**: level select, unlimited rings and lives, Super forms, unlock all 7 emeralds.
 
 The Super form rules in Sonic Rush:
 - Super Sonic needs the Super Forms cheat or all 7 Chaos Emeralds.
