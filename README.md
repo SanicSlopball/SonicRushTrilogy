@@ -1,4 +1,4 @@
-# SonicRushWide: Rush Widescreen Trilogy
+# SonicRushWide: Rush Super Widescreen Trilogy Edition
 
 SonicRushWide is a native 16:9 widescreen wrapper for the three Nintendo DS "Rush" games:
 
