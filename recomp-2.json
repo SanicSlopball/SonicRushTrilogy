@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Sonic Rush Adventure",
+  "system": "NDS",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "sha1": "6c96c4a702b0b033661acf5be921f40225b36769"
+  },
+  "project": "SonicRushWide",
+  "status": "playable",
+  "targets": [
+    "Windows"
+  ],
+  "toolchain": "melonDS",
+  "approach": "Patched melonDS core with hooks that widen each game's own object, camera and 3D ranges; a compositor rebuilds every frame at 16:9 with up to 4x 3D.",
+  "maintainers": [
+    {
+      "name": "SanicSlopball",
+      "link": "https://github.com/SanicSlopball"
+    }
+  ],
+  "tags": [
+    "widescreen",
+    "16:9",
+    "melonDS"
+  ],
+  "notes": "Part of the Rush Super Widescreen Trilogy Edition (game code A3Y). Same widescreen, sprite-limit, 3D and HUD work as the other two games. Widescreen bosses are off by default and toggled in the F2 menu; the view can flip between the upper and lower screens when Sonic moves between them. Super forms for Sonic and Blaze through the cheat menu."
+}
