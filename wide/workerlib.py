@@ -34,6 +34,11 @@ class Worker:
         ra_ = [f'0x0206b898:3:{v},0x0206b914:3:{v},0x0233b340:12:{v}'] if rush_ else []
         if os.environ.get('SR_TRACE_REGADD'): ra_.append(os.environ['SR_TRACE_REGADD'])   # plus test hooks from the environment
         env = dict(os.environ, SR_TRACE_DIR=self.tmp, SR_CAPTURE='1', SR_TRACE_REGADD=','.join(ra_))
+        env.pop('SR_ROM_JP', None)                                            # m316: the Japanese Sonic Colors (BXSJ): same program, addresses shifted (JA() in wideworker.cpp)
+        try:
+            with open(rom, 'rb') as f_: f_.seek(12); code_ = f_.read(4)
+            if code_ == b'BXSJ': env['SR_ROM_JP'] = '1'
+        except OSError: pass
         env['SR_CLIPX'] = str(D)   # 3D window shift in px (only acts in GPU3D; harmless where unused)
         if full: env['SR_FULLFRAME'] = '1'
         if audio: env['SR_AUDIO'] = '1'

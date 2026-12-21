@@ -341,9 +341,9 @@ void SoftRenderer2D::DrawScanline_BGOBJ(u32 line, u32* dst)
         u8 wm_[256]; memcpy(wm_, WindowMask, 256); const int k_ = TraceOracle::ArtPassK; const u32 md_ = GPU2D.DispCnt & 7;
         u8 txt_ = 0x02; if (!(GPU2D.Num == 0 && (GPU2D.DispCnt & 8))) txt_ |= 0x01; if (md_ == 0 || md_ == 1 || md_ == 3) txt_ |= 0x04; if (md_ == 0) txt_ |= 0x08;
         static const bool tx_ = getenv("SR_ART_NOEXT") == nullptr; u8 ext_ = txt_; if (tx_ || TraceOracle::ArtBoss)   /* m299 (user: the act card / results' empty sides look broken): full-screen text BGs continue everywhere (SR_ART_NOEXT=1: menus not) */ for (int b_ = 0; b_ < 4; b_++) if (ArtTxtCov[GPU2D.Num][b_] >= 0.85f) ext_ &= ~(1 << b_);
-        { static const bool aa_ = getenv("SR_ARENA_TXTPART") == nullptr; if (aa_ && TraceOracle::ArtBoss && TraceOracle::ArtW > 340) ext_ = 0; }   /* m308: boss arenas - every text BG is scenery (the HUD is sprites): partial ones (Planet Wisp's cloud band, Starlight Carnival's fleet) continue too; SR_ARENA_TXTPART=1: m307 rule */   // (user: no extended view on the menus) text BGs only where the DS shows them; SR_ART_TXTEXT=1: full-screen ones continue
-        { const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - 340) / 2, MG_ = (AW_ - 256) / 2;   /* m308: art width 340 or the wide arena width */
-          for (int i = 0; i < 256; i++) { const int a_ = 256 * k_ + i; if (a_ >= AW_) { WindowMask[i] = 0; continue; } u8 w_ = wm_[std::max(0, std::min(255, ((a_ - EX_) * 256) / 340))]; if (a_ < MG_ || a_ >= MG_ + 256) w_ &= ~ext_; WindowMask[i] = w_; } }
+        { static const bool aa_ = getenv("SR_ARENA_TXTPART") == nullptr; if (aa_ && TraceOracle::ArtBoss && TraceOracle::ArtW > TraceOracle::ArtWW) ext_ = 0; }   /* m308: boss arenas - every text BG is scenery (the HUD is sprites): partial ones (Planet Wisp's cloud band, Starlight Carnival's fleet) continue too; SR_ARENA_TXTPART=1: m307 rule */   // (user: no extended view on the menus) text BGs only where the DS shows them; SR_ART_TXTEXT=1: full-screen ones continue
+        { const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - TraceOracle::ArtWW) / 2, MG_ = (AW_ - 256) / 2;   /* m308: art width 340 or the wide arena width */
+          for (int i = 0; i < 256; i++) { const int a_ = 256 * k_ + i; if (a_ >= AW_) { WindowMask[i] = 0; continue; } u8 w_ = wm_[std::max(0, std::min(255, ((a_ - EX_) * 256) / TraceOracle::ArtWW))]; if (a_ < MG_ || a_ >= MG_ + 256) w_ &= ~ext_; WindowMask[i] = w_; } }
         { static const bool el_ = getenv("SR_ARTEXTLOG") != nullptr; if (el_ && line == 50 && k_ == 0) fprintf(stderr, "ARTEXT e%d boss %d txt %x ext %x cov %.2f %.2f %.2f %.2f wm0 %x wm100 %x\n", GPU2D.Num, (int)TraceOracle::ArtBoss, txt_, ext_, ArtTxtCov[GPU2D.Num][0], ArtTxtCov[GPU2D.Num][1], ArtTxtCov[GPU2D.Num][2], ArtTxtCov[GPU2D.Num][3], wm_[0], wm_[100]); }   /* text BGs: 1:1, centred; full-screen ones continue past the DS's 256 columns */
     }
 
@@ -1671,7 +1671,7 @@ void SoftRenderer2D::ArtScanline(u32 line, int k)
     u8* oamp_ = &GPU.OAM[GPU2D.Num ? 0x400 : 0];
     // the modified OAM for this pass (cached while the OAM is unchanged)
     static u8 cacheSrc_[2][1024]; static u8 cacheOut_[2][3][1024]; static bool cacheOk_[2][3] = {{false, false, false}, {false, false, false}}; static int cacheW_[2] = {0, 0};
-    const int e_ = GPU2D.Num; const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - 340) / 2, MG_ = (AW_ - 256) / 2;   // m308: wide arenas: the world centred (EX_ more art columns each side)
+    const int e_ = GPU2D.Num; const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - TraceOracle::ArtWW) / 2, MG_ = (AW_ - 256) / 2; const double WW_ = TraceOracle::ArtWW;   /* m316: the ROM's own stage scale: 256 = original game, 340 = zoom-out patch */   // m308: wide arenas: the world centred (EX_ more art columns each side)
     if (memcmp(cacheSrc_[e_], oamp_, 1024) != 0 || cacheW_[e_] != AW_) { memcpy(cacheSrc_[e_], oamp_, 1024); cacheW_[e_] = AW_; cacheOk_[e_][0] = cacheOk_[e_][1] = cacheOk_[e_][2] = false; }
     if (!cacheOk_[e_][k]) {
         u8* o_ = cacheOut_[e_][k]; memcpy(o_, oamp_, 1024); u16* w_ = (u16*)o_;
@@ -1681,6 +1681,7 @@ void SoftRenderer2D::ArtScanline(u32 line, int k)
             s32 x = (s32)(a1 << 23) >> 23, y = a0 & 0xFF; if (y >= 192) y -= 256; idx_[n_] = s_; x0_[n_] = x; y0_[n_] = y; x1_[n_] = x + SW[sz]; y1_[n_] = y + SH[sz]; par_[n_] = n_; n_++; }
         auto fnd_ = [&](int i) { while (par_[i] != i) { par_[i] = par_[par_[i]]; i = par_[i]; } return i; };
         for (int i = 0; i < n_; i++) for (int j = i + 1; j < n_; j++)
+            if (EX_ > 0 && (y1_[i] <= 18 && x0_[i] >= 168) != (y1_[j] <= 18 && x0_[j] >= 168)) continue; else   // m316 (Aquarium Park boss: the 'Down + B' hint touches the clock and took it along): the arena clock is a group of its own
             if (x0_[i] <= x1_[j] + 2 && x0_[j] <= x1_[i] + 2 && y0_[i] <= y1_[j] + 2 && y0_[j] <= y1_[i] + 2) { int a = fnd_(i), b = fnd_(j); if (a != b) par_[a] = b; }
         s32 gx0_[128], gx1_[128]; for (int i = 0; i < n_; i++) { gx0_[i] = 1 << 20; gx1_[i] = -(1 << 20); }
         for (int i = 0; i < n_; i++) { int r = fnd_(i); gx0_[r] = std::min(gx0_[r], x0_[i]); gx1_[r] = std::max(gx1_[r], x1_[i]); }
@@ -1698,9 +1699,9 @@ void SoftRenderer2D::ArtScanline(u32 line, int k)
                 It& t = it_[itOfRoot_[r]]; t.x0 = std::min(t.x0, x0_[i]); t.y0 = std::min(t.y0, y0_[i]); t.x1 = std::max(t.x1, x1_[i]); t.y1 = std::max(t.y1, y1_[i]); if (((w_[idx_[i] * 4 + 2] >> 10) & 3) != 0) t.hud = false; }
             for (int s_ = 0; s_ < 128; s_++) { const u16 a0 = w_[s_ * 4], a1 = w_[s_ * 4 + 1], a2 = w_[s_ * 4 + 2]; if ((a0 & 0x300) == 0x200 || !(a0 & 0x100)) continue; const u32 sz = (a0 >> 14) | ((a1 & 0xC000) >> 12);
                 const s32 w = SW[sz], h = SH[sz]; const bool dbl = (a0 & 0x200) != 0; const s32 bw = dbl ? 2 * w : w, bh = dbl ? 2 * h : h; s32 x = (s32)(a1 << 23) >> 23, y = a0 & 0xFF; if (y >= 192) y -= 256;
-                const s32 cx = x + bw / 2, cy = y + bh / 2, hw = std::max(1, (w * 256 / 340) / 2), hh = h / 2;
+                const s32 cx = x + bw / 2, cy = y + bh / 2, hw = std::max(1, (w * 256 / TraceOracle::ArtWW) / 2), hh = h / 2;
                 it_[ni_++] = It{cx - hw, cy - hh, cx + hw, cy + hh, ((a2 >> 10) & 3) == 0, -1, s_}; }
-            bool isH_[256]; for (int q = 0; q < ni_; q++) isH_[q] = it_[q].hud && (it_[q].y1 <= 30 || it_[q].y0 >= 156 || it_[q].x1 <= 64 || it_[q].x0 >= 196);
+            bool isH_[256]; for (int q = 0; q < ni_; q++) isH_[q] = it_[q].hud && ((it_[q].y1 <= 30 && (it_[q].x1 <= 64 || it_[q].x0 >= 168)) || it_[q].y0 >= 156 || it_[q].x1 <= 64 || it_[q].x0 >= 196);
             int cl_[256]; for (int q = 0; q < ni_; q++) cl_[q] = q;
             auto cf_ = [&](int q) { while (cl_[q] != q) { cl_[q] = cl_[cl_[q]]; q = cl_[q]; } return q; };
             for (int q = 0; q < ni_; q++) if (isH_[q]) for (int u = q + 1; u < ni_; u++) if (isH_[u])
@@ -1710,17 +1711,17 @@ void SoftRenderer2D::ArtScanline(u32 line, int k)
             for (int q = 0; q < ni_; q++) if (isH_[q]) { const s32 d = cx0_[cf_(q)] < 64 ? -EX_ : EX_; if (it_[q].aff >= 0) hshA_[it_[q].aff] = d; else for (int i = 0; i < n_; i++) if (fnd_(i) == it_[q].plainRoot) hsh_[i] = d; }
             { static const bool hl_ = getenv("SR_WBHUDLOG") != nullptr; static int hc_ = 0; if (hl_ && k == 0 && (++hc_ % 50) == 0) for (int q = 0; q < ni_; q++) fprintf(stderr, "WBHUD e%d it %d aff %d box %d,%d-%d,%d hud %d isH %d sh %d\n", e_, q, it_[q].aff, it_[q].x0, it_[q].y0, it_[q].x1, it_[q].y1, (int)it_[q].hud, (int)isH_[q], isH_[q] ? (cx0_[cf_(q)] < 64 ? -EX_ : EX_) : 0); }
         }
-        for (int i = 0; i < n_; i++) { int r = fnd_(i); const double gc = (gx0_[r] + gx1_[r]) / 2.0; const s32 nx = TraceOracle::ArtPlainDS ? (x0_[i] + MG_ - 256 * k) : ((s32)std::lround(gc * 340.0 / 256.0 + (x0_[i] - gc)) + EX_ + hsh_[i] - 256 * k);   /* m310: ArtPlainDS - menus: plain sprites (UI) exactly at their DS column (text BGs are 1:1 at MG too) */
+        for (int i = 0; i < n_; i++) { int r = fnd_(i); const double gc = (gx0_[r] + gx1_[r]) / 2.0; const s32 nx = TraceOracle::ArtPlainDS ? (x0_[i] + MG_ - 256 * k) : ((s32)std::lround(gc * WW_ / 256.0 + (x0_[i] - gc)) + EX_ + hsh_[i] - 256 * k);   /* m310: ArtPlainDS - menus: plain sprites (UI) exactly at their DS column (text BGs are 1:1 at MG too) */
             u16& a0 = w_[idx_[i] * 4]; u16& a1 = w_[idx_[i] * 4 + 1]; if (nx < -256 || nx > 255) { a0 = (a0 & ~0x300) | 0x200; continue; } a1 = (a1 & ~0x1FF) | (u16)(nx & 0x1FF); }
         // affine sprites: centre at its art place, double-size box
         for (int s_ = 0; s_ < 128; s_++) { u16& a0 = w_[s_ * 4]; u16& a1 = w_[s_ * 4 + 1]; if ((a0 & 0x300) == 0x200 || !(a0 & 0x100)) continue; const u32 sz = (a0 >> 14) | ((a1 & 0xC000) >> 12);
             const s32 w = SW[sz], h = SH[sz]; const bool dbl = (a0 & 0x200) != 0; const s32 bw = dbl ? 2 * w : w; s32 x = (s32)(a1 << 23) >> 23, y = a0 & 0xFF; if (y >= 192) y -= 256;
-            const double cx = x + bw / 2.0; const s32 cxa = (s32)std::lround(cx * 340.0 / 256.0) + EX_ + hshA_[s_] - 256 * k;
+            const double cx = x + bw / 2.0; const s32 cxa = (s32)std::lround(cx * WW_ / 256.0) + EX_ + hshA_[s_] - 256 * k;
             if (!dbl) { a0 |= 0x200; y -= h / 2; }
             const s32 nx = cxa - w;   // double-size box: 2w wide
             if (nx < -256 || nx > 255 || y < -128) { a0 = (a0 & ~0x300) | 0x200; continue; }
             a1 = (a1 & ~0x1FF) | (u16)(nx & 0x1FF); a0 = (a0 & ~0xFF) | (u16)(y & 0xFF); }
-        for (int g_ = 0; g_ < 32; g_++) { s16* pa = (s16*)&w_[g_ * 16 + 3]; s16* pc = (s16*)&w_[g_ * 16 + 11]; *pa = (s16)std::lround(*pa * 256.0 / 340.0); *pc = (s16)std::lround(*pc * 256.0 / 340.0); }
+        for (int g_ = 0; g_ < 32; g_++) { s16* pa = (s16*)&w_[g_ * 16 + 3]; s16* pc = (s16*)&w_[g_ * 16 + 11]; *pa = (s16)std::lround(*pa * 256.0 / WW_); *pc = (s16)std::lround(*pc * 256.0 / WW_); }
         cacheOk_[e_][k] = true;
     }
     // save
@@ -1731,8 +1732,8 @@ void SoftRenderer2D::ArtScanline(u32 line, int k)
     // modify
     memcpy(oamp_, cacheOut_[e_][k], 1024);
     for (int b = 0; b < 2; b++) {
-        GPU2D.BGRotA[b] = (s16)std::lround(ra_[b] * 256.0 / 340.0); GPU2D.BGRotC[b] = (s16)std::lround(rc_[b] * 256.0 / 340.0);
-        GPU2D.BGXRefInternal[b] = xr_[b] + (s32)std::lround((256.0 * k - EX_) * ra_[b] * 256.0 / 340.0); GPU2D.BGYRefInternal[b] = yr_[b] + (s32)std::lround((256.0 * k - EX_) * rc_[b] * 256.0 / 340.0); }
+        GPU2D.BGRotA[b] = (s16)std::lround(ra_[b] * 256.0 / WW_); GPU2D.BGRotC[b] = (s16)std::lround(rc_[b] * 256.0 / WW_);
+        GPU2D.BGXRefInternal[b] = xr_[b] + (s32)std::lround((256.0 * k - EX_) * ra_[b] * 256.0 / WW_); GPU2D.BGYRefInternal[b] = yr_[b] + (s32)std::lround((256.0 * k - EX_) * rc_[b] * 256.0 / WW_); }
     for (int b = 0; b < 4; b++) GPU2D.BGXPos[b] = (u16)(xp_[b] + 256 * k - MG_);
     TraceOracle::ArtPassOn = true; TraceOracle::ArtPassK = k;
     const bool hh_ = TraceOracle::HideHudPal; TraceOracle::HideHudPal = false;

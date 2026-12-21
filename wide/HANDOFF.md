@@ -1,6 +1,6 @@
-# Rush Trilogy Handoff - SonicRushWide (Rush Widescreen Trilogy), build m315
+# Rush Trilogy Handoff - SonicRushWide (Rush Widescreen Trilogy), build m316
 
-The only developer note. Full change history: `ADDENDUM_36.md` in the source zip (one addendum per build; m315 = Addendum 328).
+The only developer note. Full change history: `ADDENDUM_36.md` in the source zip (one addendum per build; m316 = Addendum 329).
 
 ## What it is
 The Rush Widescreen Trilogy: one widescreen (16:9) wrapper for all three games of the DS "Rush" trilogy - Sonic Rush (ASC), Sonic Rush Adventure
@@ -78,7 +78,10 @@ The Rush Widescreen Trilogy: one widescreen (16:9) wrapper for all three games o
 - Perf: `F3` writes wide/perf_log.txt. With the direct GL window the renderer presents on its own context, so `n3.fetch` includes the
   wait for the previous vsync'd present - stage frames at 16-17 ms are normal.
 
-## Status for the next chat (after m315)
+## Status for the next chat (after m316)
+- m316: READ ADDENDUM 329 FIRST (both parts). Colors targets are the clean US (BXSE 316d9769) and Japanese (BXSJ a2b72d02) ROMs; the zoom-out patched
+  one used up to m315 is dropped. DS screen = 256 world columns (1:1). Every address constant in wideworker.cpp goes through JA() (US address inside).
+  Super Sonic in the three final battles belongs to the game: never swept or replaced (gOwnSuper).
 - m315: fade stutter fixed (cached per-level brightness lookups; 1x kept-list check), F1 Language (US/EU ROMs, firmware language) and
   'Restart Required' notes; side-by-side touch fixed (m308 regression: -512 fell in the arena range). Open: RA tutorial
   'palette' = DS edge anti-aliasing not reproduced (outline solid; a hi-res AA pass was tried and held back, Addendum 328) + an empty

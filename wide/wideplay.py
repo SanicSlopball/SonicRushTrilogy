@@ -588,6 +588,9 @@ STAGE_RE = r'z[0-9f][0-9t]?'   # Addendum 113: Colors adds tutorials (ztN), miss
 X2_MODE = os.environ.get('SR_X2', '');   # resolved per game in main() (Rush 1: on; others: auto)
 X2_ON = float(os.environ.get('SR_X2_ON', '0.15')); X2_OFF = float(os.environ.get('SR_X2_OFF', '0.30')); X2S = {'left': 0, 'hist': []}   # Addendum 102: 2x ARM9 clock: auto / on / off (Colors)
 _P3DT = np.dtype([('attr', '<u4'), ('tp', '<u4'), ('pal', '<u4'), ('vp', '<u2', 4), ('nv', 'u1'), ('fl', 'u1'), ('shy', '<i2'), ('shx', '<i2'), ('pad', 'u1', 2), ('v', [('p', '<i4', 4), ('c', 'u1', 3), ('pd', 'u1'), ('t', '<i2', 2)], 4)])   # m310: native 3D polygon record (124 B)
+def _WW():
+    """m316: Colors: world columns the DS screen shows: 256 (the original game), 340 (a zoom-out patched ROM)."""
+    return int(round(256 * XK))
 XK = 1.0   # Addendum 90: world px per screen px in X. Colors DS draws a 340 px wide world slice squeezed into 256 (BG2/3 affine pa = 340/256,
           # sprite positions scaled the same): its views and terrain live in world px, the canvas in screen px. 1.0 for Rush / SRA.   # Addendum 90: Sonic Colors DS follows the Rush Adventure paths (two camera records, stage tag from the worker, one backdrop picture)
 _SRA_BPL = {'f': None, 'n': 1 << 20}
@@ -627,6 +630,21 @@ def _hud_layout(game, zone, core=False):
         except Exception: m_ = None
         _HUDLAY[k_] = m_
     return _HUDLAY[k_]
+_COLRL = []
+def _col_layout(lay):
+    """m316 (GitHub issue 2): Colors' HUD layout. hud_layout.npz was measured on a zoom-out patched ROM, whose HUD is squeezed with the stage;
+    the original game's is wider (measured on the DS screens): rings to x 44, gauge x 3-29 / y 24-172, clock and timer from x 175, lives and
+    stars y 176-191 to x 88. With the npz layout the clock, the fifth star and pieces of the digits / gauge stayed at their DS place mid-view."""
+    if XK != 1.0 or os.environ.get('SR_COL_RETAILHUD_OFF'): return lay
+    if not _COLRL:
+        l_ = np.zeros((192, 256), bool); l_[0:27, 0:46] = True; l_[0:21, 168:] = True; l_[22:174, 0:32] = True; l_[174:192, 0:92] = True; _COLRL.append(l_)
+    return _COLRL[0]
+def _col_zones():
+    """the DS HUD zones of the ROM in use (see _col_layout; the patched ROM's as before)."""
+    hz_ = np.zeros((192, 256), bool); hz_[:26, :] = True
+    if XK == 1.0: hz_[:27, :60] = True; hz_[150:, :96] = True; hz_[20:174, :32] = True
+    else: hz_[150:, :96] = True; hz_[20:169, :26] = True   # Addendum 117: + the boost gauge column (rows 20-168, x < 26)
+    HUD_ZONES[:] = hz_
 _Z8Z = []
 def _z8_zones():
     """m226 (A/B scan, Rush 1 Zone 8 races): the lap-time list (rows ~108-185) is wider than the left HUD zone (x < 60 / 64): its right
@@ -816,6 +834,23 @@ def _native_setting():   # Addendum 136: F1 menu '3D resolution' (settings.json 
     return v_
 NATIVE_SETTING = _native_setting()
 LANGS = [(1, 'English'), (2, 'Fran\u00e7ais'), (3, 'Deutsch'), (4, 'Italiano'), (5, 'Espa\u00f1ol')]   # m315: DS system language (firmware), F1 'Language'
+LANG_KEY = 'lang'                                                             # m316: the Japanese Sonic Colors: its own setting (Japanese first)
+def _lang_rom(path):
+    """m316: the Japanese Sonic Colors has all six languages: Japanese is offered first and is its default."""
+    try:
+        with open(path, 'rb') as f_: f_.seek(12); c_ = f_.read(4)
+    except Exception: return False
+    if c_ != b'BXSJ': return False
+    if 0 not in dict(LANGS): LANGS.insert(0, (0, 'Japanese'))
+    globals()['LANG_KEY'] = 'lang_jp'
+    if not LANG_ENV:
+        v_ = 0
+        try:
+            import json; v_ = int(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings.json'))).get('lang_jp', 0) or 0)
+        except Exception: pass
+        os.environ['SR_LANG'] = str(v_ if v_ in dict(LANGS) else 0)
+    return True
+LANG_ENV = bool(os.environ.get('SR_LANG'))
 def _lang_setting():   # m315 (user: European / US ROMs - pick the language in F1): settings.json 'lang' (DS firmware language 1-5), applied at the next start
     if os.environ.get('SR_LANG'): return int(os.environ['SR_LANG'])
     try:
@@ -824,6 +859,10 @@ def _lang_setting():   # m315 (user: European / US ROMs - pick the language in F
     if v_ not in dict(LANGS): v_ = 1
     os.environ['SR_LANG'] = str(v_); return v_
 LANG_SETTING = _lang_setting()
+def _lang_of(st):
+    d_ = 0 if LANG_KEY == 'lang_jp' else 1
+    try: return int(st.get(LANG_KEY, d_) or d_)
+    except Exception: return d_
 def _rom_region(path):   # m315: 4th letter of the game code: E (USA), P (Europe), J (Japan), ...
     try:
         with open(path, 'rb') as f_: return f_.read(16)[15:16].decode('ascii', 'replace')
@@ -1322,7 +1361,7 @@ def _dgl_log(msg):   # m131: direct-window diagnostics (console + wide/direct_gl
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'direct_gl_log.txt'), 'a') as f_: f_.write(time.strftime('%Y-%m-%d %H:%M:%S ') + msg + '\n')
     except Exception: pass
-BUILD = 'm315'
+BUILD = 'm316'
 def want_direct(st):
     if st.get('direct_gl') is False and st.get('direct_gl_auto') and st.get('direct_gl_auto') != BUILD:   # m133: switched off automatically by an older
         st['direct_gl'] = True; st.pop('direct_gl_auto', None); _dgl_log('new build %s: trying the direct path again' % BUILD)   #  build: one new try
@@ -1531,7 +1570,7 @@ def draw_gfx_menu(screen, sel, st):
     W_, H_ = screen.get_size(); font = pygame.font.Font(None, max(18, H_ // 22)); lh = font.get_linesize() + 6
     rows = [('Display mode', '< %s >' % GFX_LABEL[st['display']]), ('VSync', 'ON' if st['vsync'] else 'OFF'),
             ('Menu / cutscene screens', 'Side by side' if st.get('menus', 'side') == 'side' else 'Stacked (original)'), ('Scaling filter', '< %s >' % FILTER_LABEL[st.get('filter', 'sharp')]), ('Compositor', 'GPU (OpenGL)' if st.get('gpu', True) else 'CPU'), ('3D resolution', '< %s >' % NATIVE_LABEL.get(int(st.get('native3d', 0) or 0), 'Off')), ('Display path', 'Direct OpenGL' if st.get('direct_gl', True) else 'Compatible (SDL)')]
-    if GFX_LANG[0]: rows.append(('Language', '< %s >' % dict(LANGS).get(int(st.get('lang', 1) or 1), 'English')))   # m315: European / US ROMs
+    if GFX_LANG[0]: rows.append(('Language', '< %s >' % dict(LANGS).get(_lang_of(st), 'English')))   # m315: European / US ROMs
     notes = {5: 'Restart Required', 6: 'Restart Required', 7: 'Restart Required'}   # m315 (user): the three options applied at the next start
     nfont = pygame.font.Font(None, max(14, H_ // 32)); nh = nfont.get_linesize() + 2; nn_ = sum(1 for i in range(len(rows)) if i in notes)
     bw = int(W_ * 0.6); bh = lh * (len(rows) + 3) + nh * nn_; x0 = (W_ - bw) // 2; y0 = max(4, (H_ - bh) // 2)
@@ -2044,9 +2083,9 @@ class Compositor:
                     m_ = out[e][0]; k_ = (id(m_), id(lay_)); r_ = lc_.get(k_)
                     if r_ is None or r_[0] is not m_:
                         if len(lc_) > 64: lc_.clear()
-                        nm_ = m_ & lay_
-                        if os.environ.get('SR_LAYLOG') and (m_ & ~lay_).any(): print('LAYDROP', getattr(self, 'cur_f', -1), e, int((m_ & ~lay_).sum()), file=sys.stderr)
-                        r_ = lc_[k_] = (m_, nm_ if (m_ & ~lay_).any() else m_)
+                        ly9_ = _col_layout(lay_) if GAME == 'BXS' else lay_; nm_ = m_ & ly9_
+                        if os.environ.get('SR_LAYLOG') and (m_ & ~ly9_).any(): print('LAYDROP', getattr(self, 'cur_f', -1), e, int((m_ & ~ly9_).sum()), file=sys.stderr)
+                        r_ = lc_[k_] = (m_, nm_ if (m_ & ~ly9_).any() else m_)
                     out[e] = (r_[1],) + tuple(out[e][1:])
                 if GAME == 'ASC' and not os.environ.get('SR_R1_FXOLD'):         # m228: the gauge's own effects (object 0x2B40, palette 1, priority 0, beside the
                     wb_ = (passes.get(0) or {}).get('w2d')                       #  gauge: act-start sweep, boost arrow) reach past the measured layout: their
@@ -2062,7 +2101,7 @@ class Compositor:
                                     y0_, x0_ = max(0, y_ - 1), max(0, x_ - 1); bx_[y0_:max(y0_, min(192, y_ + h_ * d_ + 1)), x0_:max(x0_, min(256, x_ + w_ * d_ + 1))] = True
                                 full_ = out[e][0] if e not in getattr(self, '_hb_pre', {}) else self._hb_pre[e]
                                 out[e] = (out[e][0] | (full_ & bx_),) + tuple(out[e][1:])
-                core_ = _hud_layout(GAME, '', core=True)                          # the HUD is on one screen at a time: when one engine's mask holds the
+                core_ = _hud_layout(GAME, '', core=True) if not (GAME == 'BXS' and XK == 1.0) else None                          # the HUD is on one screen at a time: when one engine's mask holds the
                 if core_ is not None and 0 in out and 1 in out and getattr(self, '_hb_zone', '')[:3] not in ('z81', 'z82'):   #  HUD's core (ring / clock icons, gauge, lives: >= 80%), the other (not Rush 1 Zone 8 races: their lap list is on the other screen)
                     n_ = max(1, int(core_.sum())); cv_ = {e: int((out[e][0] & core_).sum()) / n_ for e in (0, 1)}   #  engine's HUD-rule pixels (< 30%)
                     for e in (0, 1):                                              #  are world sprites
@@ -2522,11 +2561,11 @@ class Compositor:
             if os.environ.get('SR_W3D_DUMP') and 'w3d' in r0 and getattr(self, 'cur_f', -1) >= int(os.environ.get('SR_W3D_FROM', '0')):   # debug (m308): the arena screen's list + art pictures per frame
                 import pickle as _pk; _pk.dump({'f': getattr(self, 'cur_f', -1), 'e': e_, 'w3d': r0['w3d'], 'art': a9_, 'hdr': np.array(r0['hdr']), 'rgb': np.array(r0['rgb'])}, open(os.path.join(os.environ['SR_W3D_DUMP'], 'w%05d.pkl' % getattr(self, 'cur_f', -1)), 'wb'))
             rgb_ = np.ascontiguousarray(a9_[0]); ent_ = {'rgb': rgb_, 'hi': None, 'k': -1, 'n': self.__dict__.get('_bhn', 0), 'w': int(rgb_.shape[1])}
-            AW_ = int(rgb_.shape[1]); AX0_ = -((AW_ - 340) // 2); S_ = NATIVE_SCALE
-            if AW_ > 340 and not os.environ.get('SR_WIDEBOSS_FULLSCALE'): S_ = max(1, min(NATIVE_SCALE, max(2, -(-int((DGL.get('wsize') or (1920, 1080))[0]) // AW_))))   # m308: wide screens at the scale the window shows (1920: 3x; same pixel count as the 340-wide screens at 4x)   # m308: art width (340, or the 'Widescreen bosses' width): the world centred, 3D drawn across all of it
+            AW_ = int(rgb_.shape[1]); WW_ = _WW(); AX0_ = -((AW_ - WW_) // 2); S_ = NATIVE_SCALE
+            if AW_ > WW_ and not os.environ.get('SR_WIDEBOSS_FULLSCALE'): S_ = max(1, min(NATIVE_SCALE, max(2, -(-int((DGL.get('wsize') or (1920, 1080))[0]) // AW_))))   # m308: wide screens at the scale the window shows (1920: 3x; same pixel count as the 340-wide screens at 4x)   # m308: art width (340, or the 'Widescreen bosses' width): the world centred, 3D drawn across all of it
             m310_ = lay == 'menu' and bool(os.environ.get('SR_COL_MENU_UNSQ')) and not os.environ.get('SR_COL_MENU_ART')   # m310: menus / results / cut-scenes - the DS screen at 1:1 (centre 256 art columns)
             if m310_ and (len(a9_) < 4 or a9_[3] is None) and not (int(r0['hdr'][30]) & 0x40000): pass   # (no live 3D on this screen: its 2D only - another screen's list must not be drawn here)
-            elif NATIVE_USE and (NATIVE_SCALE > 1 or AW_ > 340) and 'w3d' in r0 and N3MOD_.has_artgeo() and not os.environ.get('SR_COL_BOSSHI_OFF'):   # m309: wide screens always (3D resolution Off too: their sides are only the renderer's)
+            elif NATIVE_USE and (NATIVE_SCALE > 1 or AW_ > WW_) and 'w3d' in r0 and N3MOD_.has_artgeo() and not os.environ.get('SR_COL_BOSSHI_OFF'):   # m309: wide screens always (3D resolution Off too: their sides are only the renderer's)
                 try:
                     N3MOD_.init(256, 192, NATIVE_SCALE)
                     N3MOD_.render_art(r0['w3d'], 0, 0, XK, AX0_, AW_, 192, S_, flags=2)
@@ -2540,7 +2579,7 @@ class Compositor:
                     if und_ is not None:                                        # m298/m301 (user: Sonic / Wisps still blocky): the hi-res 3D goes over the picture
                         m3_ = a9_[2] != 0; und_ = np.ascontiguousarray(und_)    #  under it (the line drawn again with the 3D layer empty) everywhere no sprite or
                     else: und_ = rgb_                                           #  BG in front of the 3D covers it: its own edges, never the 1x outline
-                    if AW_ > 340 and und_ is not rgb_ and not os.environ.get('SR_ARENA_BGFILL_OFF'): und_ = np.ascontiguousarray(self._arena_bg(und_, a9_[2], e_))   # m308: the arena BG past the DS columns from the ROM picture
+                    if AW_ > WW_ and und_ is not rgb_ and not os.environ.get('SR_ARENA_BGFILL_OFF'): und_ = np.ascontiguousarray(self._arena_bg(und_, a9_[2], e_))   # m308: the arena BG past the DS columns from the ROM picture
                     mk_ = np.ascontiguousarray(m3_.astype(np.uint8))
                     gpu_ = DGL['on'] and N3MOD_.shared() and N3MOD_.has_hia_k() and bool(os.environ.get('SR_COL_BOSSHI_GPU')) and not m310_   # m296: read back by default (the texture path showed the 1x picture on the user's GPU)
                     hi_ = N3MOD_.hires_art(rgb_, und_, mk_, False, AW_, 192, S_, gpu_only=gpu_)
@@ -2549,8 +2588,8 @@ class Compositor:
                 except Exception as ex_:
                     if not getattr(self, '_bhierr', False): self._bhierr = True; print('held art hires_art', repr(ex_), file=sys.stderr)
                     import traceback as _tb; _d3log('f%d held-art FAIL %s | %s' % (getattr(self, 'cur_f', -1), repr(ex_), _tb.format_exc().replace('\n', ' / ')[-600:]))
-                    if AW_ > 340:                                                   # m309: a wide screen without its 3D: the sides black (never the edge columns
-                        self.__dict__['_wbf_n'] = self.__dict__.get('_wbf_n', 0) + 1; rgb_ = np.array(rgb_); EX9_ = (AW_ - 340) // 2; rgb_[:, :EX9_] = 0; rgb_[:, EX9_ + 340:] = 0; ent_['rgb'] = rgb_
+                    if AW_ > WW_:                                                   # m309: a wide screen without its 3D: the sides black (never the edge columns
+                        self.__dict__['_wbf_n'] = self.__dict__.get('_wbf_n', 0) + 1; rgb_ = np.array(rgb_); EX9_ = (AW_ - WW_) // 2; rgb_[:, :EX9_] = 0; rgb_[:, EX9_ + WW_:] = 0; ent_['rgb'] = rgb_
                         if self._wbf_n >= 30: self._wbfail = True                  #  stretched); after 30 failures the worker goes back to 340
             elif getattr(self, 'cur_f', 0) % 120 == 0: _d3log('f%d held-art skipped: use %s scale %d w3d %s artgeo %s off %s' % (getattr(self, 'cur_f', -1), NATIVE_USE, NATIVE_SCALE, 'w3d' in r0, N3MOD_.has_artgeo(), bool(os.environ.get('SR_COL_BOSSHI_OFF'))))
             fit9_ = (getattr(self, '_m310fit', None) or [True, True])[e_]
@@ -2572,7 +2611,7 @@ class Compositor:
         y 20-171) laid over them, unsqueezed (340/256) at its art place. Results / other scenes differ everywhere: not touched."""
         bt_ = getattr(self, '_bart', None); ds0_ = getattr(self, '_arena_ds', None); hb_ = getattr(self, '_bheld', None)
         if os.environ.get('SR_WPLOG'): print('WP f%d bart %s ds0 %s hb %s' % (getattr(self, 'cur_f', -1), bt_ is not None, ds0_ is not None, [None if x_ is None else x_.get('w') for x_ in (hb_ or [])]), file=sys.stderr)
-        if bt_ is None or ds0_ is None or not hb_ or not any(x_ is not None and x_.get('w', 340) > 340 for x_ in hb_): return
+        if bt_ is None or ds0_ is None or not hb_ or not any(x_ is not None and x_.get('w', _WW()) > _WW() for x_ in hb_): return
         if getattr(self, 'cur_f', 0) - getattr(self, '_bart_f', -999) > 900: return
         _cv = _NPCV   # m309: no OpenCV in the bundled Python
         now_ = np.asarray(r0['rgb']); new_ = []
@@ -2595,8 +2634,8 @@ class Compositor:
             pm_ = d_ & mid_
             if not pm_.any() or en_.get('k', -1) >= 0: new_.append(en_); continue
             ys_, xs_ = np.nonzero(pm_); y0_, y1_ = max(0, ys_.min() - 2), min(192, ys_.max() + 3); x0_, x1_ = max(0, xs_.min() - 2), min(256, xs_.max() + 3)
-            AW_ = en_.get('w', 340); EX_ = (AW_ - 340) // 2
-            ax0_ = EX_ + int(round(x0_ * 340 / 256.0)); aw_ = max(1, int(round((x1_ - x0_) * 340 / 256.0)))
+            WW_ = _WW(); AW_ = en_.get('w', WW_); EX_ = (AW_ - WW_) // 2
+            ax0_ = EX_ + int(round(x0_ * WW_ / 256.0)); aw_ = max(1, int(round((x1_ - x0_) * WW_ / 256.0)))
             e2_ = dict(en_)
             for key_ in ('hi', 'rgb'):
                 im_ = en_.get(key_)
@@ -2669,6 +2708,9 @@ class Compositor:
         G_ = ent_['gray']; dsu_ = np.ascontiguousarray(und[:, MG_:MG_ + 256]); ok_ = (mk[:, MG_:MG_ + 256] != 0)
         if ok_.mean() < 0.3: return und
         dg_ = _cv.cvtColor(dsu_, _cv.COLOR_RGB2GRAY)
+        if not ok_.all() and not os.environ.get('SR_ARENA_MATCHSPR'):          # m316 (Starlight Carnival boss after a retry: green bars): the 3-2-1 digits spoiled the match - sprite
+            n0_ = np.maximum(ok_.sum(1), 1); fm_ = ((dg_ * ok_).sum(1) / n0_).astype(np.uint8)   #  pixels count as their row's mean
+            dg_ = np.ascontiguousarray(np.where(ok_, dg_, fm_[:, None]))
         if float(dg_[::4, ::4].std()) < 3: return und                       # a flat screen (white / black fade): nothing to place by
         def local_(cx_, cy_, rx_, ry_):                                      # template match of the DS columns in a window around (cx, cy)
             x0_ = (cx_ - rx_) % W_; y0_ = (cy_ - ry_) % H_
@@ -2709,6 +2751,9 @@ class Compositor:
             okr_ = np.flatnonzero(~few_); nr_ = okr_[np.abs(okr_[None, :] - np.flatnonzero(few_)[:, None]).argmin(1)]; gain_[few_] = gain_[nr_]; bias_[few_] = bias_[nr_]
         k9_ = np.ones(7, np.float32) / 7.0                                                                                                     # smooth over 7 rows
         gain_ = np.stack([np.convolve(np.pad(gain_[:, c], 3, mode='edge'), k9_, 'valid') for c in range(3)], 1); bias_ = np.stack([np.convolve(np.pad(bias_[:, c], 3, mode='edge'), k9_, 'valid') for c in range(3)], 1)
+        ed_ = np.flatnonzero(rows_ == 0)                                      # m316 (Sweet Mountain boss: a thin line in the sides): where the picture wraps, the smoothing mixed
+        if len(ed_) and not few_.all():                                        #  the rows of its two ends: those rows keep their own mean
+            r9_ = np.arange(max(0, int(ed_[0]) - 4), min(192, int(ed_[0]) + 4)); r9_ = r9_[~few_[r9_]]; bias_[r9_] += md_[r9_] - (gain_[r9_] * mp_[r9_] + bias_[r9_])
         ident_ = bool(np.abs(gain_ - 1).max() < 0.02 and np.abs(bias_).max() < 1.5)
         out_ = np.array(und)
         for a0_, a1_ in ((0, MG_), (MG_ + 256, AW_)):
@@ -4417,10 +4462,11 @@ class Compositor:
             if SOLO and huds[e][0].any():                     # Phase 2 centre capture: the HUD sprites' outline pixels the DS HUD mask
                 nr_ = nd.binary_dilation(huds[e][0], structure=_S3, iterations=2) if not os.environ.get('SR_HUDBOX_OLD') else None
                 if nr_ is not None and not os.environ.get('SR_HUD_NOLAYOUT'):   # where the HUD's own pieces sit (its layout) HUD-rule pixels still go even when
-                    ly_ = _hud_layout(GAME, A.name)                             #  the DS capture missed them (m226 A/B: Mirage Road restart, the lives / star
+                    ly_ = _hud_layout(GAME, A.name) if GAME != 'BXS' else _col_layout(_hud_layout(GAME, A.name))                             #  the DS capture missed them (m226 A/B: Mirage Road restart, the lives / star
                     if ly_ is not None: nr_ = nr_ | ly_                         #  being faded in were left at their DS place mid-view); the top bar
                     nr_ = nr_.copy(); nr_[:26, :] = True                         #  as before (the act-start HUD slides in from above the screen)
                 for sl_ in _hud_tile_boxes(self, huds[e][0])[0]:            # m140: boxes per HUD mask (m165: cached on its 4 px tile mask, which the timer digits rarely change)
+                    if GAME == 'BXS' and XK == 1.0: sl_ = (slice(max(0, sl_[0].start - 4), min(192, sl_[0].stop + 4)), slice(max(0, sl_[1].start - 4), min(256, sl_[1].stop + 4)))   # m316: (a piece can be drawn 1 px past its captured box)
                     y0_, y1_ = r0 + sl_[0].start, min(H, r0 + sl_[0].stop); x0_, x1_ = ox + sl_[1].start, min(W, ox + sl_[1].stop)
                     if y1_ > y0_ and x1_ > x0_:
                         sub_ = objv[y0_:y1_, x0_:x1_]; mk_ = ((sub_ >> 30) & 1) == 1
@@ -4430,6 +4476,9 @@ class Compositor:
                             if far_.any(): sub_[far_] &= np.uint32(0xBFFFFFFF)  #  GO banner, Rush 1 / SRA objects): kept, no longer HUD-marked
                         if nh_ is None or isinstance(nh_, str): sub_[mk_] = 0
                         else: v_ = nh_[y0_:y1_, x0_:x1_][mk_]; sub_[mk_] = np.where((v_ >> 30) & 1, 0, v_)
+                if GAME == 'BXS' and XK == 1.0 and huds[e][0][170:, :92].any() and r0 + 192 < H:   # m316: the lives icon hangs a few rows past the DS screen's bottom edge
+                    sub_ = objv[r0 + 192:min(H, r0 + 204), ox:ox + 92]; mk_ = ((sub_ >> 30) & 1) == 1   #  (clipped there on the DS, a white arc in the view)
+                    if mk_.any(): v_ = 0 if nh_ is None or isinstance(nh_, str) else nh_[r0 + 192:min(H, r0 + 204), ox:ox + 92][mk_]; sub_[mk_] = v_ if isinstance(v_, int) else np.where((v_ >> 30) & 1, 0, v_)
         if GAME == 'ASC' and not os.environ.get('SR_SOLO_NOBANK'):            # m142: the decoration (Altitude Limit cloud bank) is drawn at the view's bottom
             for e, r0 in ((0, 0), (1, 192)):                                    #  below; its copies where the DS screens sit in the view go (user: the cloud line
                 if len(huds[e]) > 3:                                            #  floated mid-view in both engines). Strips: single emulator only (as m141).
@@ -4719,7 +4768,12 @@ class Compositor:
                 if not os.environ.get('SR_COL_HUDPIXSPLIT'):   # m211 (user: the multi-kill bonus still split depending on Sonic's height): each HUD piece (pixels within 3 px) moves as one, by its centre
                     lb_, nl_ = nd.label(nd.binary_dilation(hm, structure=_S3, iterations=2)); li_ = lb_[hy_, hx_]; cy_ = nd.mean(hy_.astype(np.float64), li_, np.arange(1, nl_ + 1)); cx_ = nd.mean(hx_.astype(np.float64), li_, np.arange(1, nl_ + 1)); gy_ = np.asarray(cy_)[li_ - 1].astype(np.int64); gx_ = np.asarray(cx_)[li_ - 1].astype(np.int64)
                     lc_ = np.zeros(nl_ + 1, bool); lc_[np.unique(li_[hx_ < 34])] = True; kp_ = lc_[li_]; gy_ = np.where(kp_, hy_, gy_); gx_ = np.where(kp_, hx_, gx_)   # (the left column - gauge, lives - keeps its per-pixel rule)
-                ty_ = np.where((gy_ >= 96) & ~((gy_ < 169) & (gx_ < 26)), hy_ + (H - 192), hy_); tx_ = np.where((gy_ < 96) & (gx_ >= 128), hx_ + (W - 256) - uc0_, hx_ + uc0_); ty0_ = getattr(self, '_tuty0', {}).get(e) if getattr(self, '_nolr', False) else None; dl_ = ((hy_ >= ty0_) & ((hv[hy_, hx_] & 0x40000000) == 0)) if ty0_ is not None else np.zeros(len(hy_), bool); tx_ = np.where(dl_, hx_ + ox, tx_); ty_ = np.where(dl_, hy_ - (ty0_ or 0) + 2, ty_)   # (tutorials: the dialog stays centred at the view top) (Addendum 117: the boost gauge stays in one piece at the left edge, under the rings)
+                if XK == 1.0:                                                   # m316: original ROM: the gauge (y 24-172) and the lives icon (from y 171 without a gauge, 176 with
+                    l1_, n1_ = nd.label(hm[:, :34], structure=np.ones((3, 3), bool))   #  one) are told apart as connected pieces: a piece that starts above y 165 is the gauge
+                    t1_ = np.full(n1_ + 1, 999); yy1_, xx1_ = np.nonzero(l1_); np.minimum.at(t1_, l1_[yy1_, xx1_], yy1_)
+                    in1_ = hx_ < 34; gau_ = np.zeros(len(hy_), bool); gau_[in1_] = t1_[l1_[hy_[in1_], hx_[in1_]]] < 165
+                else: gau_ = (gy_ < 169) & (gx_ < 26)
+                ty_ = np.where((gy_ >= 96) & ~gau_, hy_ + (H - 192), hy_); tx_ = np.where((gy_ < 96) & (gx_ >= 128), hx_ + (W - 256) - uc0_, hx_ + uc0_); ty0_ = getattr(self, '_tuty0', {}).get(e) if getattr(self, '_nolr', False) else None; dl_ = ((hy_ >= ty0_) & ((hv[hy_, hx_] & 0x40000000) == 0)) if ty0_ is not None else np.zeros(len(hy_), bool); tx_ = np.where(dl_, hx_ + ox, tx_); ty_ = np.where(dl_, hy_ - (ty0_ or 0) + 2, ty_)   # (tutorials: the dialog stays centred at the view top) (Addendum 117: the boost gauge stays in one piece at the left edge, under the rings)
                 if uc0_ and not os.environ.get('SR_COL_HUDSTRETCH'):           # m252 (user: the Colors HUD looks messy): Unsqueezed view - the HUD is not in the frame (it would be
                     hx2_ = np.where(dl_, tx_, np.where(tx_ >= W // 2, tx_ + uc0_, tx_ - uc0_))   # widened 340/256 with uneven pixel columns); it goes into an overlay
                     if hov_ is None: hov_ = np.zeros((H, W, 4), np.uint8)        # drawn after the crop and stretch, at the DS's own shape and margins
@@ -5236,8 +5290,8 @@ def SRA_BDDS():
 def game_globals():
     """Per-game module settings (also used by the offline replay benchmark, Addendum 117)."""
     if GAME == 'BXS':                                                         # Addendum 90: Colors HUD zones (engine A, bottom screen): rings/time bar, lives + boost gauge bottom-left
-        hz_ = np.zeros((192, 256), bool); hz_[:26, :] = True; hz_[150:, :96] = True; hz_[20:169, :26] = True; HUD_ZONES[:] = hz_   # Addendum 117: + the boost gauge column (rows 20-168, x < 26)
-        globals()['XK'] = 340.0 / 256.0
+        globals()['XK'] = 1.0                                                 # (until the worker reports the ROM's own stage scale, see main)
+        _col_zones()
     if GAME == 'A3Y': globals()['LEVELS'] = list(range(len(SRA_STAGES)))
     if GAME == 'BXS': globals()['LEVELS'] = list(range(len(COL_STAGES))); globals()['STAGE_RE'] = r'z[0-9f][0-9t]?|m[0-9][0-9]|rz[0-9][0-9]' + ('|zt[0-9]' if os.environ.get('SR_COL_TUTWIDE', '1') != '0' else '')   # Addendum 117: tutorials in 16:9 by default (SR_COL_TUTWIDE=0: DS screens)
 def _instrument_perf():
@@ -5344,7 +5398,7 @@ def main():
         import pygame; pygame.init()
         LW = max(a.width, (a.width + 1) // 2 * 2, 684)               # logical window; SDL scales it on the GPU (SCALED), not the CPU
         gfx = load_settings(); gfx_prev = 'borderless'
-        GFX_LANG[0] = _rom_region(a.rom) in ('E', 'P') or bool(os.environ.get('SR_LANG_ROW'))   # m315: Language row for US / European ROMs
+        GFX_LANG[0] = _lang_rom(a.rom) or _rom_region(a.rom) in ('E', 'P') or bool(os.environ.get('SR_LANG_ROW'))   # m315: Language row for US / European ROMs
         globals()['GPU_WANT'] = gfx.get('gpu', True) and os.environ.get('SR_GPU', '1') != '0'
         screen = apply_display((LW, 384), gfx); clock = pygame.time.Clock(); gfx_open = False; gfx_sel = 0
         show_fps = False; fps_t = deque(maxlen=60); fps_font = pygame.font.Font(None, 18); last_img = None
@@ -5399,7 +5453,7 @@ def main():
                     bsd_ = bb_[1] != 'boss' and gfx.get('menus', 'side') == 'side'; lay9_ = bb_[1]; bb_ = bb_[0]   # (arenas stacked; the opening / title as the menus)
                     for i_ in (0, 1):
                         en_ = bb_[i_]
-                        aw9_ = en_.get('w', 340) if en_ is not None else 340   # m308: wide arena screens
+                        aw9_ = en_.get('w', _WW()) if en_ is not None else _WW()   # m308: wide arena screens
                         if en_ is not None and en_['k'] >= 0 and nn_ - en_['n'] < 5: e2_.append(('hiak', en_['k'], aw9_, 0, 0))
                         elif en_ is not None and en_['hi'] is not None: e2_.append(('img', en_['hi'], aw9_, 0, 0))
                         elif en_ is not None: e2_.append(('img', en_['rgb'], aw9_, 0, 0))
@@ -5489,7 +5543,7 @@ def main():
                 surf = None; uc_ = 0; w_ = 256
             elif (bb2_ := (None, _boss_held(comp, w_, h_)))[1] is not None:   # m294: Colors boss arena (SDL window)
                 bsd_ = bb2_[1][1] != 'boss' and gfx.get('menus', 'side') == 'side'; lay9_ = bb2_[1][1]; bb2_ = (None, bb2_[1][0])
-                ws9_ = [e9_.get('w', 340) if e9_ is not None else 256 for e9_ in bb2_[1]]
+                ws9_ = [e9_.get('w', _WW()) if e9_ is not None else 256 for e9_ in bb2_[1]]
                 sw0_, sh0_ = screen.get_width(), screen.get_height(); rs_ = N3MOD_.scr2_layout(ws9_, sw0_, sh0_, bsd_); screen.fill((0, 0, 0))
                 cx_ = np.minimum((np.arange(340) * 256) // 340, 255)
                 for i_ in (0, 1):
@@ -5600,7 +5654,7 @@ def main():
                                 elif gfx_sel == 2: gfx['menus'] = 'stacked' if gfx.get('menus', 'side') == 'side' else 'side'
                                 elif gfx_sel == 6: gfx['direct_gl'] = not gfx.get('direct_gl', True)
                                 elif gfx_sel == 5: n_ = int(gfx.get('native3d', 0) or 0); gfx['native3d'] = NATIVE_OPTS[(NATIVE_OPTS.index(n_) + (-1 if ev.key == pygame.K_LEFT else 1)) % len(NATIVE_OPTS)] if n_ in NATIVE_OPTS else 0
-                                elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = int(gfx.get('lang', 1) or 1); gfx['lang'] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if ev.key == pygame.K_LEFT else 1)) % len(l_)]
+                                elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = _lang_of(gfx); gfx[LANG_KEY] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if ev.key == pygame.K_LEFT else 1)) % len(l_)]
                                 else: screen = apply_display((LW, 384), gfx)
                                 save_settings(gfx)
                             continue
@@ -5627,7 +5681,7 @@ def main():
                             elif gfx_sel == 4: gfx['gpu'] = not gfx.get('gpu', True); globals()['GPU_WANT'] = gfx['gpu'] and os.environ.get('SR_GPU', '1') != '0'
                             elif gfx_sel == 6: gfx['direct_gl'] = not gfx.get('direct_gl', True)
                             elif gfx_sel == 5: n_ = int(gfx.get('native3d', 0) or 0); gfx['native3d'] = NATIVE_OPTS[(NATIVE_OPTS.index(n_) + (-1 if e_ == 'left' else 1)) % len(NATIVE_OPTS)] if n_ in NATIVE_OPTS else 0
-                            elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = int(gfx.get('lang', 1) or 1); gfx['lang'] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if e_ == 'left' else 1)) % len(l_)]
+                            elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = _lang_of(gfx); gfx[LANG_KEY] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if e_ == 'left' else 1)) % len(l_)]
                             save_settings(gfx)
                         continue
                     if e_ == 'toggle': menu_open = not menu_open
@@ -5751,7 +5805,10 @@ def main():
                 PASSREC[3].append({'f': fdisp, 'passes': passes, 'lower': comp.lower, 'views': list(comp.views), 'vofs': comp.vofs, 'cheats': comp.cheats})
                 if len(PASSREC[3]) == PASSREC[2]:
                     import pickle; pickle.dump({'game': GAME, 'width': a.width, 'rom': a.rom, 'recs': PASSREC[3]}, open(PASSREC[0], 'wb'), protocol=4); print('PASSREC saved', PASSREC[0], file=sys.stderr)
-            comp.unsq = not os.environ.get("SR_SQ")   # m293 (user): "As on DS" dropped - Colors is drawn at its art resolution (SR_SQ=1: test only)   # m149 (m249: SR_SQ=1 forces "As on DS", tests; m251: Unsqueezed is the default again - the terrain art is drawn 1:1, loops are round there)
+            if GAME == 'BXS' and 0 in passes:                                 # m316 (GitHub issue 2): the stage scale of the ROM in use, from the worker (hdr[29] bit 31): the original
+                xk_ = 1.0 if (int(passes[0]['hdr'][29]) >> 31) & 1 else 340.0 / 256.0   #  game draws its stages 1:1; 340 / 256 is a zoom-out patched ROM
+                if xk_ != XK: globals()['XK'] = xk_; inp.COL_WW = _WW(); _col_zones(); comp._laycache = {}; comp.next_view = None; print('Colors stage scale: %s' % ('1:1 (original ROM)' if xk_ == 1.0 else '340 / 256 (zoom-out patched ROM)'), flush=True)
+            comp.unsq = not os.environ.get("SR_SQ") and not (GAME == 'BXS' and XK == 1.0)   # m293 (user): "As on DS" dropped - Colors is drawn at its art resolution (SR_SQ=1: test only)   # m149 (m249: SR_SQ=1 forces "As on DS", tests; m251: Unsqueezed is the default again - the terrain art is drawn 1:1, loops are round there)
             fut_ = _CEX.submit(_timed, comp.compose, passes)                  # Addendum 61: compose on its own thread (keeps the GL context on one thread) while
             fw_ = 0.0
             if pend_draw[0] is not None and screen is not None and not os.environ.get('SR_DRAW_OLD'): _draw(pend_draw[0]); pend_draw[0] = None

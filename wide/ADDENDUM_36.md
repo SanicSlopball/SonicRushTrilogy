@@ -4668,3 +4668,41 @@ code -512, which it contains, so the right (touch) screen of every side-by-side 
 mapped as an arena: the right screen's centre gave DS x 224 instead of 128. -512 is tested first again. Checked in the direct-GL window
 (Xvfb) on the user's state: right screen centre / quarter / three-quarter / corner -> x 128 / 64 / 192 / (255, 191); the other frame codes map
 as before. SR_TOUCHLOG='x,y;x,y' (debug): touch geometry and the DS points for those window points every 30 frames.
+
+## Addendum 329 (m316): GitHub issue 2 (Colors "collision broken"): the port was built on a zoom-out patched Colors ROM
+
+The user's scol.nds (CRC32 350da0bc) is NOT the retail game (US retail: 316d9769, 64 MiB). Against the main RAM in the reporter's state (retail):
+37 changed places in the ARM9 program, a code block over the wireless error strings at 0x020FCDAC-0x020FD2D0 and jumps to it from the main
+program and overlays 0, 1, 8, 13, 16, 19, 20, 21, 23. The patch zooms stages out: BG2 / BG3 pa 340 instead of 256, sprites, HUD and 3D scaled by
+256/340 (0x021203DC = 0x1540, retail 0x1000). Everything here called "the DS squeezes the world" (Addenda 90, 263, 305 ...) is that patch. On
+retail the terrain was drawn right, but sprites and 3D were spread 1.33x about the view: Sonic inside walls, springs inside the brickwork.
+Physics were never wrong: hook-free run, our worker and retail give the same positions frame by frame (Tropical Resort 1: 895, loop 5335).
+The loop at x ~5700 / y ~440: its exit is down through the pink floor in the original game too.
+
+Fix: wideworker gColPa (340 / 256) read from the engine A BG2 / BG3 pa in stages, used by the 3D shift and the kept-sprite step; hdr[29] bit 31 =
+1:1. wideplay sets XK = 1.0 then (the Rush / Rush Adventure path: 683 x 384 view, no art-resolution renderer needed), HUD zones / layout for
+the original HUD (_col_zones, _col_layout), gauge and lives told apart as connected pieces, lives icon rows past the DS edge erased.
+SR_COL_PA=256/340 forces the scale, SR_COL_RETAILHUD_OFF=1 the old HUD layout.
+Test ROM (never ship): the patch undone in a copy of the user's ROM from the reporter's RAM (main program, overlays 0-2; the other overlays keep it).
+Checked: Tropical Resort 1, Sweet Mountain 1, Planet Wisp 1 and the reporter's state on it; user's ROM byte-identical to m315 (104 frames).
+Open: bosses, special stages, map on a real retail ROM. The sandbox needs moderngl, else Colors runs a fallback whose captures hide this.
+Debug: SR_COL_PLOG, SR_COL_VEL, SR_COL_PALOG (dev builds only).
+
+### Addendum 329, second part (m316 final): clean US and Japanese ROMs are the targets
+
+User sent the clean US ROM (316d9769) and the Japanese one (a2b72d02, BXSJ). The patched ROM (350da0bc) is no longer supported (its scale is
+still recognised: RAM word 0x020127EC = 0x1C54, original 0x1555). That patch is an anamorphic one: besides the stages it squeezes sprites,
+fonts, menu tiles and layouts to 3/4 width (16 data files: ayk/tkdm*, bb/*, bg/dmcmn_*, fnt/*, narc/act_com*).
+- Hook audit: no address used by the worker holds a word the patch changed (all overlays compared).
+- Arenas: the core's art pass had 340 built in and the compositor learned the scale only in a stage, so a boss started first was drawn 1.33x too
+  wide. Now one value from boot: gColPa -> TraceOracle::ArtWW (core), _WW() (wideplay), inputs.COL_WW (touch). Default 256.
+- Japanese ROM: same program with constant shifts (0 below 0x020374EC, -4 below 0x020FCAD8, -0x20 above; ov19 / ov20 = menus have -0x44 / -0x1C
+  islands, not hooked). JA() wraps every address constant of wideworker.cpp (new constants: write the US address inside JA()); JBL() for BL words;
+  workerlib sets SR_ROM_JP from the header. Data differing: sound, movies, title, logo, staff roll. F1 Language: Japanese added, 'lang_jp'.
+- Final Boss (Extra), Super Sonic grey-green (user state 0d19758a): m307's sweep of left-over Super palettes also hit the game's own
+  Super Sonic (player_ex). gOwnSuper: no sweeps in the three final battles; no F2 Super on top there; states saved with the wrong colours are repaired.
+- Arena side fill: sprites left out of the match (Starlight Carnival boss after a retry: green bars), rows at the picture's wrap keep their
+  own mean (Sweet Mountain boss: thin line). Arena clock is a group of its own (Aquarium Park boss: moved with the 'Down + B' hint).
+Checked: 21 stages / bosses x 600 frames US vs JP: same pictures (two frames differ by the game's afterimage, Terminal Velocity by one frame of timing);
+title, menus, world / act map, tutorial, title cards, act clear, special stage 1 entry on both; Super Sonic, arena pause, 'Widescreen bosses' off;
+Rush 1 / Rush Adventure pixel-identical to m315 (84 pictures); gate R1 9/20, Colors 4/0 (gate.sh uses the clean ROM now). Not run: the Windows exe itself.

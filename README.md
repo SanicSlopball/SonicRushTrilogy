@@ -27,30 +27,34 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
   toggle it in F2; it is on by default.
 - **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your
   ROM the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
-- **Language choice** for US and European ROMs (F1).
+- **Language choice** for US and European ROMs, and the Japanese Sonic Colors (F1).
 - **Menus, cut-scenes and special stages** show the two DS screens side by side (or stacked) at their own aspect ratio. The mouse
   acts as the stylus on the touch screen.
 - **Save states, a launcher and gamepad support.**
 
-## Tested ROMs
+## Supported ROMs
 
-The project was developed and tested with the US versions, original release (revision 0):
+Use clean, unmodified dumps. These are the versions this project is built and tested with:
 
-| Game | Header code | Size (bytes) | SHA-1 |
-|---|---|---|---|
-| Sonic Rush | ASCE | 67,108,864 | `bc617530bb9b6e4179f2e54d7816c38676812dde` |
-| Sonic Rush Adventure | A3YE | 67,108,864 | `6c96c4a702b0b033661acf5be921f40225b36769` |
-| Sonic Colors | BXSE | 60,293,628 (trimmed) | `56ea4bc79eead4c991443fcd36db190a4e6ec6a6` |
+| Game | Region | Header code | Size (bytes) | CRC32 |
+|---|---|---|---|---|
+| Sonic Rush | USA | ASCE | 67,108,864 | `3d630830` |
+| Sonic Rush Adventure | USA | A3YE | 67,108,864 | `b4635e22` |
+| Sonic Colors | USA | BXSE | 67,108,864 | `316d9769` |
+| Sonic Colors | Japan | BXSJ | 67,108,864 | `a2b72d02` |
 
-| Game | CRC32 | MD5 |
-|---|---|---|
-| Sonic Rush | `3d630830` | `bd4dcf6ad27de0e3212b8c67864df0ec` |
-| Sonic Rush Adventure | `b4635e22` | `049992a51f2a2f8e616ae1c55975e93e` |
-| Sonic Colors | `350da0bc` | `2d950390990d9f47d2dc2b8021b7dc4d` |
+| Game | SHA-1 |
+|---|---|
+| Sonic Rush (USA) | `bc617530bb9b6e4179f2e54d7816c38676812dde` |
+| Sonic Rush Adventure (USA) | `6c96c4a702b0b033661acf5be921f40225b36769` |
+| Sonic Colors (USA) | `fc76c4f3480b00f02646acb88d6713baf1b1d62a` |
+| Sonic Colors (Japan) | `fb87ecbef0e267a3da7c38f2765f280a92abbf49` |
 
-The Sonic Colors dump used here is trimmed: the unused padding at the end of the cartridge image was removed. An untrimmed (full
-64 MiB) dump of the same version has different hashes but plays the same. Other regions (European: ASCP / A3YP / BXSP; Japanese:
-ASCJ / A3YJ / BXSJ) start too, but they haven't been tested.
+**Patched "widescreen" or zoomed-out Sonic Colors ROMs are not supported** (for example CRC32 `350da0bc`). Builds before m316 were
+made with such a ROM by mistake: with the original game, Sonic, enemies, springs and spikes were drawn away from their real place, so
+walls and floors looked as if they had no collision. If you saw that, update to m316 and use a clean dump.
+
+Other versions (European: ASCP / A3YP / BXSP; Japanese Rush and Rush Adventure: ASCJ / A3YJ) are untested.
 
 ## Quick start (Windows build)
 
@@ -96,7 +100,7 @@ few extra seconds while its Super models are built from your ROM.
 | Compositor | GPU (OpenGL) / CPU |
 | 3D resolution | Off (DS 3D) / 2x / 3x / 4x (4K) |
 | Display path | Direct OpenGL (default) / Compatible (SDL) |
-| Language (US and European ROMs) | English / Français / Deutsch / Italiano / Español |
+| Language (US and European ROMs; Japanese Sonic Colors) | English / Français / Deutsch / Italiano / Español (Japanese Sonic Colors: also Japanese, its default) |
 
 3D resolution, Display path and Language are marked **Restart Required**: they apply the next time the game starts. If Direct
 OpenGL fails to start, the next start falls back to Compatible by itself. Language sets the DS system language, which the game uses
@@ -119,6 +123,8 @@ The project is tuned and tested at 1920x1080 (16:9) with 3D resolution 4x, Direc
 
 - The 3D outlines are drawn solid. The DS anti-aliases them into the background, so thin parts of the models, such as Sonic's arms,
   look darker than on the DS.
+- Compatible (SDL) display path at 4K: the picture is copied by the CPU and can drop to 30 fps with VSync on, which halves the game
+  speed. Use Direct OpenGL (the default) at 4K.
 - In the Sonic Rush Adventure tutorial, an empty copy of Tails' dialog box can appear in the middle of the view.
 
 ## Reporting issues

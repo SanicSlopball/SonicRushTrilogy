@@ -33,6 +33,12 @@ template <int N> static inline const char* srEnvAt(const char* k) { static const
 #define getenv(k) srEnvAt<__COUNTER__>(k)
 static inline bool colStageTag(const char* t) { return t[0] == 'z' || t[0] == 'm' || (t[0] == 'r' && t[1] == 'z'); }   // Addendum 113: Colors stage tags: zXY / ztN (tutorials) / mZN (missions) / rzXY (extra)
 extern int ClipXPx; extern bool BackdropUnshift;
+// m316: the Japanese Sonic Colors (BXSJ) is the US program (BXSE) with three constant shifts: up to 0x020374EC the same, -4 up to
+// 0x020FCAD8, -0x20 above (code, data, bss and every overlay; level / model / graphics files are identical). Every address constant in this
+// file is a US one and goes through JA(); SR_ROM_JP is set by workerlib from the ROM header, so tables built before main() are right too.
+static const bool gJp = getenv("SR_ROM_JP") != nullptr;
+static inline uint32_t JA(uint32_t a) { return !gJp || a < 0x020374ECu || a >= 0x021A0000u ? a : a < 0x020FCAD8u ? a - 4 : a - 0x20; }
+static inline uint32_t JBL(uint32_t at, uint32_t w) { if (!gJp) return w; const uint32_t t_ = at + 8 + (uint32_t)((int32_t)(w << 8) >> 6); return (w & 0xFF000000u) | (((JA(t_) - JA(at) - 8) >> 2) & 0xFFFFFFu); }   // a US BL / B word at US address 'at'
 namespace melonDS { extern int Shift2DX; extern bool Shift2DObj; extern bool HideTranslucent3D; extern bool SuperTex3D; extern bool SeamNoEdge; extern bool LatchShift3D; extern bool NewList3D; extern void (*ListStart3D)(); extern int PendShift3DY, PendTag3D; extern int ShownShift3DY; extern int Tag3D; extern u32 ExtMainRAM; extern u8* AObjExtMem; extern int Shift3DX, Shift3DY; extern bool BoxTestNoShift; extern int BoxTestWideX, BoxTestWideY; namespace TraceOracle { extern u32 FrameCapCnt; extern bool CapNH; extern u32 CapObjNH[2][192*256]; extern bool HookMapDirty; extern bool SkipBitmapObj; extern u32 BitmapObjPx; extern bool SkipBG; extern bool BGOnlyA; extern bool NoRender; extern FILE* RAllFile; extern u32 FreeFn[8]; extern int FreeFnN; extern u64 FreeCycles; extern u32 FreeSP; extern u64 IdleCycles; extern bool HideHudPal; extern bool HudAnyPal; extern int HudPalMax; extern bool HooksOff; extern u32 HookSkipR4; void AddPokeAtPC(u32 pc, u32 addr, u32 expect, u32 value); void SetWatch(u32 addr, u32 len); void SetPcMod(u32 pc, u32 addr, u32 value, int mode); void SetPcCallback(u32 pc, void (*fn)(u32*, u32)); } }
 static int Off3 = 0, Off3Shown = 0;   /* Addendum 122: the 3D read after a frame was drawn with the previous frame's geometry (1-frame 3D latency) - and so with the previous Off3 */   // 3D band offset in view rows (Addendum 39)
 using namespace melonDS;
@@ -58,12 +64,16 @@ static inline void jitSync_(melonDS::NDS& n_) {   // Addendum 125: a newly hooke
 static melonDS::NDS* g3N_ = nullptr; static int g3Mode_ = 0; static bool g3On_ = false; static s32 g3vx_ = 0, g3vy_ = 0;   // Addendum 122: 3D shift per display list
 u32 gGsP_ = 0, gGsR1_ = 0, gGsOn_ = 0, gGsCall_ = 0, gR1Call_ = 0, gR1On_ = 0;   // m168: one-shot game routine call from the SRA player task
 static inline u32 mo9(u32 a) { u32 o = a & 0xFFFFFF; return (o - 0x400000u < melonDS::ExtMainRAM) ? o : (o & 0x3FFFFF); }   // offset into nds.MainRAM as the ARM9 sees it
+// m316 (GitHub issue 2): world px per 256 screen px in Colors' stages. The unmodified game draws its stages 1:1 (BG2 / BG3 affine pa = 256). The
+// ROM this port was made with carries a zoom-out patch (pa = 340, sprites and 3D scaled to match), and 340 was built in here: with the
+// original ROM every sprite and 3D model was drawn off its place against the terrain. Read from the game's own BG registers in stages.
+static int gColPa = 256;   // (set from the ROM's code at the first frame; the original game is 1:1)
 static void listStart3D_() {   // first vertex of a new list: view minus the camera this list is built with (the list straddles frame ends: SRA had 267 of ~274
     if (!g3N_ || !g3Mode_) return;   // polygons submitted before the worker's per-frame update, so half of a frame's 3D was shifted for the previous camera: split / doubled objects)
     if (!g3On_) { melonDS::Shift3DX = 0; melonDS::Shift3DY = 0; return; }
     auto rd_ = [](u32 a) -> s32 { return *(s32*)(g3N_->MainRAM + (mo9(a) & ~3u)); };
-    if (g3Mode_ == 1) { s32 cx = rd_(0x02133ACC) >> 12, cy = rd_(0x02133AD0) >> 12; melonDS::Shift3DX = g3vx_ - cx; melonDS::Shift3DY = g3vy_ - cy; }
-    else { const u32 CB = 0x02163EC4; s32 cx = rd_(CB + 0x2C) >> 12, cy = rd_(CB + 0x30) >> 12; melonDS::Shift3DX = (g3vx_ - cx) * 256 / 340; melonDS::Shift3DY = g3vy_ - cy; }
+    if (g3Mode_ == 1) { s32 cx = rd_(JA(0x02133ACC)) >> 12, cy = rd_(JA(0x02133AD0)) >> 12; melonDS::Shift3DX = g3vx_ - cx; melonDS::Shift3DY = g3vy_ - cy; }
+    else { const u32 CB = JA(0x02163EC4); s32 cx = rd_(CB + 0x2C) >> 12, cy = rd_(CB + 0x30) >> 12; melonDS::Shift3DX = (g3vx_ - cx) * 256 / gColPa; melonDS::Shift3DY = g3vy_ - cy; }
     { static const bool d_ = getenv("SR_MIDLIST") != nullptr; if (d_) fprintf(stderr, "LISTCB s %d %d\n", melonDS::Shift3DX, melonDS::Shift3DY); } }
 static melonDS::NDS* gProfNDS = nullptr; static std::map<unsigned, unsigned>* gProf = nullptr; static volatile int gProfOn = 0;   // debug: SR_PCPROF ARM9 PC sampler
 #ifndef _WIN32
@@ -85,8 +95,8 @@ static void p2Pack(const std::vector<P2Ent>& v, std::vector<u8>& o) { o.resize(v
 // (bl 0x02147558 at 0x0218AE00, r0 = player, r1 = rings) and zeroes the count, past the Super body defence. While Super: no rings are
 // scattered and the count is put back after the call. The overlay code is checked every call. SR_COL_SUPER_GLIDERRINGS=1: off.
 static bool gColSuperNow = false; static melonDS::NDS* gColN = nullptr; static int gColRingSave = -1; static u32 gColRingAt = 0;
-static bool colGlOK() { return gColN && *(const u32*)(gColN->MainRAM + (0x0218adfc - 0x02000000)) == 0xe1d11ff6u && *(const u32*)(gColN->MainRAM + (0x0218ae00 - 0x02000000)) == 0xebfef1d4u; }
-static bool colScOK() { return gColN && *(const u32*)(gColN->MainRAM + (0x02147558 - 0x02000000)) == 0xe92d4ff0u && *(const u32*)(gColN->MainRAM + (0x0214755c - 0x02000000)) == 0xe24dd00cu; }   // push {r4-r11, lr}; sub sp, sp, #12
+static bool colGlOK() { return gColN && *(const u32*)(gColN->MainRAM + (JA(0x0218adfc) - 0x02000000)) == 0xe1d11ff6u && *(const u32*)(gColN->MainRAM + (JA(0x0218ae00) - 0x02000000)) == JBL(0x0218ae00, 0xebfef1d4u); }
+static bool colScOK() { return gColN && *(const u32*)(gColN->MainRAM + (JA(0x02147558) - 0x02000000)) == 0xe92d4ff0u && *(const u32*)(gColN->MainRAM + (JA(0x0214755c) - 0x02000000)) == 0xe24dd00cu; }   // push {r4-r11, lr}; sub sp, sp, #12
 static void colGlHit(u32* R, u32) { if (!gColSuperNow || !colScOK() || R[0] < 0x02000000 || R[0] >= 0x02800000) return; if (gColRingSave < 0) { gColRingAt = R[0] + 0x6F6; gColRingSave = *(u16*)(gColN->MainRAM + ((gColRingAt - 0x02000000) & 0xFFFFFF)); } R[1] = 0; }
 // m251 (user state 5079cc09: Super Sonic lost all rings to a glider mine again): the call-site hook at 0x0218AE00 sits inside a JIT block and no
 // longer fired; the scatter routine's entry 0x02147558 (r0 = player, r1 = rings to scatter) does. While Super: nothing scattered (r1 = 0) and the
@@ -111,7 +121,7 @@ static u32 gColAtkP = 0;   // m270: the player the Super attack mods (SetPcMod a
 static void colAtkGuard(u32*, u32) {   // m270: runs before those mods at every pair check: if the player died / was freed inside the frame, the mods go off at once
     if (!gColAtkP || !gColN) return; u8* M_ = gColN->MainRAM; const u32 P_ = gColAtkP;
     const bool ok_ = *(u32*)(M_ + 0x120850) == P_ && *(u16*)(M_ + ((P_ - 0x10 - 0x02000000) & 0xFFFFFF)) == 0x5544 && *(u32*)(M_ + ((P_ + 0xFC - 0x02000000) & 0xFFFFFC)) == 0x0201BE24u;
-    if (!ok_) { for (u32 o_ : {0x5DCu, 0x5D8u, 0x59Au, 0x5C4u, 0x584u}) melonDS::TraceOracle::SetPcMod(0x02140b54, P_ + o_, 0, 0); gColAtkP = 0; static int n_ = 0; if (n_++ < 5) fprintf(stderr, "COLATKGUARD player %08x gone: Super attack mods off\n", P_); } }
+    if (!ok_) { for (u32 o_ : {0x5DCu, 0x5D8u, 0x59Au, 0x5C4u, 0x584u}) melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P_ + o_, 0, 0); gColAtkP = 0; static int n_ = 0; if (n_++ < 5) fprintf(stderr, "COLATKGUARD player %08x gone: Super attack mods off\n", P_); } }
 static u32 gPcLogLo = 0, gPcLogHi = 0xFFFFFFFF;   // m271 (debug): SR_PCLOGAT=pc[:r0lo:r0hi] logs r0-r3, lr and the stack top when the ARM9 reaches pc
 static void pcLogAt(u32* R, u32 pc) { static const int rg_ = getenv("SR_PCLOGREG") ? atoi(getenv("SR_PCLOGREG")) : 0; if (!gColN || R[rg_] < gPcLogLo || R[rg_] >= gPcLogHi) return; static int n_ = 0; if (n_++ > 400) return; u8* M_ = gColN->MainRAM; const u32 sp_ = R[13];
     fprintf(stderr, "PCLOG pc %08x r0 %08x r1 %08x r2 %08x r3 %08x r4 %08x r5 %08x r6 %08x r7 %08x lr %08x sp %08x stk", pc, R[0], R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[14], sp_);
@@ -169,8 +179,8 @@ static melonDS::NDS* gPalN = nullptr; static int gPalMerged = 0, gPalFull = 0, g
 struct SrVPal { u16 id; s16 ref; u16 orig[16]; u16 adj[16]; };
 // m191: per-game addresses (Rush Adventure / Colors share the allocator code; Colors keeps lo / hi bytes the other way round)
 struct VPCfg { u32 lo, hi, ids, orig, faded, entry, full, popge, loadEnd, ret, release, adjust, clear; u32 helperLR[2], helperChk; bool needSrc; };
-static const VPCfg VPC_SRA = { 0x021399a8, 0x021399a9, 0x021399aa, 0x02139c2a, 0x02139a2a, 0x02075124, 0x02075204, 0x02075210, 0x02075294, 0x02075298, 0x02074fc4, 0x02075488, 0x02074f94, {0x02074064, 0x02074080}, 0x0207409c, false };
-static const VPCfg VPC_COL = { 0x02163765, 0x02163764, 0x0216376c, 0x021639ec, 0x021637ec, 0x0213f85c, 0x0213f938, 0x0213f944, 0x0213f9c8, 0x0213f9cc, 0x0213f734, 0x0213fba8, 0x0213f704, {0x0202ebfc, 0x0202ebfc}, 0x0202ec18, true };
+static const VPCfg VPC_SRA = { JA(0x021399a8), JA(0x021399a9), JA(0x021399aa), JA(0x02139c2a), JA(0x02139a2a), JA(0x02075124), JA(0x02075204), JA(0x02075210), JA(0x02075294), JA(0x02075298), JA(0x02074fc4), JA(0x02075488), JA(0x02074f94), {JA(0x02074064), JA(0x02074080)}, JA(0x0207409c), false };
+static const VPCfg VPC_COL = { JA(0x02163765), JA(0x02163764), JA(0x0216376c), JA(0x021639ec), JA(0x021637ec), JA(0x0213f85c), JA(0x0213f938), JA(0x0213f944), JA(0x0213f9c8), JA(0x0213f9cc), JA(0x0213f734), JA(0x0213fba8), JA(0x0213f704), {0x0202ebfc, 0x0202ebfc}, 0x0202ec18, true };
 static VPCfg gVC = VPC_SRA;
 static const int VP_N = 64; static const u32 VP_B = 0x10F; static SrVPal gVPDummy[VP_N]; static SrVPal* gVP = gVPDummy; static bool gVPOn = false;   // m191: the table lives in the emulator's RAM buffer (offset 0xF00000, never mapped for the game) so F5 / F9 states and resyncs keep it
 static u32 gVPLR = 0; static u16 gVPId = 0; static int gVPLoad = -1, gVPMatch = -1; static u32 gVPRet = 0; static bool gVPRetSet = false; static u8 gVPSv[68]; static int gVPAllocs = 0, gVPShared = 0, gVPReal = 0, gVPDeny = 0;
@@ -272,7 +282,7 @@ static bool vpInstall(melonDS::NDS& nds, const VPCfg& c, bool loadEndHook, const
     static_assert(sizeof(SrVPal) * VP_N < 0x10000, "vpal table"); gVC = c; gPalN = &nds; gVP = (SrVPal*)(nds.MainRAM + 0xF00000); gVPOn = true; for (int k = 0; k < VP_N; k++) gVP[k].ref = 0; using namespace melonDS::TraceOracle;
     SetPcCallback(c.entry, vpAllocIn); SetPcCallback(c.full, vpFull); SetPcCallback(c.popge, vpRetMatch); SetPcCallback(c.ret, vpRet);
     SetPcCallback(c.release, vpRelease); SetPcCallback(c.adjust, vpAdjust); SetPcCallback(c.clear, vpClear); if (loadEndHook) SetPcCallback(c.loadEnd, vpLoadEnd);
-    if (&c == &VPC_COL && !getenv("SR_VPQUEUE_OFF") && w_(0x02053b80) == 0xe92d43f8u && w_(0x02053b84) == 0xe1a07002u && w_(0x02053bbc) == 0x15859010u) SetPcCallback(0x02053b80, vpQueueIn);   // m271
+    if (&c == &VPC_COL && !getenv("SR_VPQUEUE_OFF") && w_(JA(0x02053b80)) == 0xe92d43f8u && w_(JA(0x02053b84)) == 0xe1a07002u && w_(JA(0x02053bbc)) == 0x15859010u) SetPcCallback(JA(0x02053b80), vpQueueIn);   // m271
     fprintf(stderr, "VPAL: %s virtual sprite palette slots on (%d)\n", name, VP_N); return true; }
 // m191 (user's Plant Kingdom F5 state + video: dash pad / objects missing near the water): Rush Adventure's engine-A sprite graphics pool
 // (allocator 0x02078c74: 1024 runs of 64 bytes = the whole 64 KB bank E) runs out there (largest free run 24 blocks); a failed allocation
@@ -283,9 +293,9 @@ static bool vpInstall(melonDS::NDS& nds, const VPCfg& c, bool loadEndHook, const
 // m191: per game. kind 0 (Rush Adventure / Colors): pool fields through literal words (cap, runs, off, shift, vram base: arrays per
 // engine); kind 1 (Rush): one struct per engine ([tbl] + 4 e): runs +0x98, off +0x898, cap +0x89A, shift +0x94; vram base [vb] + 4 e.
 struct VGCfg { u32 alloc, fail1, fail2, free_, reset; u32 failWord, freeWord; int kind; u32 capL, runsL, offL, shL, vbL; u32 runsVal; const char* name; };
-static const VGCfg VGC_SRA = { 0x02078c74, 0x02078cd0, 0x02078d54, 0x02078d6c, 0x02078c54, 0xe8bd80f8u, 0xe92d4038u, 0, 0x02078d58, 0x02078d5c, 0x02078d60, 0x02078d64, 0x02078d68, 0x0213a99cu, "Rush Adventure" };
-static const VGCfg VGC_COL = { 0x02059248, 0x020592a4, 0x02059328, 0x02059340, 0x02059228, 0xe8bd80f8u, 0xe92d4070u, 0, 0x0205932c, 0x02059330, 0x02059334, 0x02059338, 0x0205933c, 0x0212796cu, "Colors" };
-static const VGCfg VGC_R1  = { 0x02039c18, 0x02039c78, 0x02039cfc, 0x02039bb0, 0, 0xe12fff1eu, 0xe92d4070u, 1, 0x02039d00, 0x02039d00, 0x02039d00, 0x02039d00, 0x02039d04, 0x02072c78u, "Rush" };
+static const VGCfg VGC_SRA = { JA(0x02078c74), JA(0x02078cd0), JA(0x02078d54), JA(0x02078d6c), JA(0x02078c54), 0xe8bd80f8u, 0xe92d4038u, 0, JA(0x02078d58), JA(0x02078d5c), JA(0x02078d60), JA(0x02078d64), JA(0x02078d68), JA(0x0213a99cu), "Rush Adventure" };
+static const VGCfg VGC_COL = { JA(0x02059248), JA(0x020592a4), JA(0x02059328), JA(0x02059340), JA(0x02059228), 0xe8bd80f8u, 0xe92d4070u, 0, JA(0x0205932c), JA(0x02059330), JA(0x02059334), JA(0x02059338), JA(0x0205933c), JA(0x0212796cu), "Colors" };
+static const VGCfg VGC_R1  = { JA(0x02039c18), JA(0x02039c78), JA(0x02039cfc), JA(0x02039bb0), 0, 0xe12fff1eu, 0xe92d4070u, 1, JA(0x02039d00), JA(0x02039d00), JA(0x02039d00), JA(0x02039d00), JA(0x02039d04), JA(0x02072c78u), "Rush" };
 static VGCfg gVC2 = VGC_SRA;
 static melonDS::NDS* gVGN = nullptr; static bool gVGOn = false; static u32 gVGEng = 0, gVGN_ = 0; static int gVGAllocs = 0, gVGFail = 0;
 static inline u16* vgRuns() { return (u16*)(gVGN->MainRAM + 0xF10000); }
@@ -338,7 +348,7 @@ static void r1Rec3Chk(u32* R, u32) {
     static const bool off_ = getenv("SR_R1_RECOLD") != nullptr; if (off_) return;
     u8* M = gVGN->MainRAM; const u32 o_ = (R[1] - 0x02000000) & 0xFFFFFF; u32& tx_ = *(u32*)(M + o_); u32& pl_ = *(u32*)(M + o_ + 8);
     if (!tx_ || !pl_ || pl_ < 0x10000 || pl_ >= 0x18000 || (pl_ & 31)) return;
-    const u32 tb_ = vgR32(0x020395e4); if (tb_ < 0x02000000 || tb_ >= 0x02400000) return;
+    const u32 tb_ = vgR32(JA(0x020395e4)); if (tb_ < 0x02000000 || tb_ >= 0x02400000) return;
     const u32 bk_ = (pl_ >> 14) - 4, ix_ = (pl_ >> 5) & 0x1FF; if (vgR16(tb_ + bk_ * 1024 + ix_ * 2)) return;
     if (getenv("SR_SPRLOG") || getenv("SR_RECLOG")) fprintf(stderr, "R1REC3 f%d stale 3D record %08x tex %08x pal %05x refs %u cleared\n", gFrameI, R[1], tx_, pl_, *(u16*)(M + o_ + 4));
     tx_ = 0; pl_ = 0; *(u16*)(M + o_ + 4) = 0; *(u16*)(M + o_ + 12) = 0; gR1RecFix++; }
@@ -352,14 +362,14 @@ static bool vgInstall(melonDS::NDS& nds, const VGCfg& c) {
     if (w_(c.alloc) != (c.kind ? 0xe92d40f0u : 0xe92d40f8u) || w_(c.fail1) != c.failWord || w_(c.fail2) != c.failWord || w_(c.free_) != c.freeWord || w_(c.runsL) != c.runsVal || (c.reset && w_(c.reset) != 0xe59f1010u)) return false;
     gVC2 = c; gVGN = &nds; gVGOn = true; melonDS::AObjExtMem = nds.MainRAM + 0xF20000; using namespace melonDS::TraceOracle;
     SetPcCallback(c.alloc, vgAllocIn); SetPcCallback(c.fail1, vgAllocFail); SetPcCallback(c.fail2, vgAllocFail); SetPcCallback(c.free_, vgFree); if (c.reset) SetPcCallback(c.reset, vgReset);
-    { struct RecA { const VGCfg* c; u32 acq, rel, relW; }; static const RecA ra_[] = { {&VGC_SRA, 0x02073c0c, 0x02073c4c, 0xe5940000u}, {&VGC_COL, 0x0202e6f4, 0x0202e734, 0xe5942000u} };   // m255: Rush Adventure / Colors (same records)
+    { struct RecA { const VGCfg* c; u32 acq, rel, relW; }; static const RecA ra_[] = { {&VGC_SRA, JA(0x02073c0c), JA(0x02073c4c), 0xe5940000u}, {&VGC_COL, 0x0202e6f4, 0x0202e734, 0xe5942000u} };   // m255: Rush Adventure / Colors (same records)
       for (const auto& q_ : ra_) if (q_.c->alloc == c.alloc && w_(q_.acq) == 0xe92d4010u && w_(q_.acq + 8) == 0xe5940000u && w_(q_.rel) == 0xe92d4010u && w_(q_.rel + 8) == q_.relW) { SetPcCallback(q_.acq, r1RecChk); SetPcCallback(q_.rel, r1RecChk); fprintf(stderr, "REC: %s shared-graphics record check on\n", c.name); } }
-    if (c.kind == 1 && w_(0x020683e4) == 0xe92d4010u && w_(0x020683ec) == 0xe5940000u && w_(0x02068434) == 0xe92d4010u && w_(0x0206843c) == 0xe5940000u) { SetPcCallback(0x020683e4, r1RecChk); SetPcCallback(0x02068434, r1RecChk); }   // m254
-    if (c.kind == 1 && w_(0x020682f0) == 0xe92d4010u && w_(0x020682f8) == 0xe5941000u && w_(0x02068358) == 0xe92d4070u && w_(0x02068368) == 0xe5940000u && w_(0x020395e4) >= 0x02000000u) { SetPcCallback(0x020682f0, r1Rec3Chk); SetPcCallback(0x02068358, r1Rec3Chk); }   // m254
+    if (c.kind == 1 && w_(JA(0x020683e4)) == 0xe92d4010u && w_(JA(0x020683ec)) == 0xe5940000u && w_(JA(0x02068434)) == 0xe92d4010u && w_(JA(0x0206843c)) == 0xe5940000u) { SetPcCallback(JA(0x020683e4), r1RecChk); SetPcCallback(JA(0x02068434), r1RecChk); }   // m254
+    if (c.kind == 1 && w_(JA(0x020682f0)) == 0xe92d4010u && w_(JA(0x020682f8)) == 0xe5941000u && w_(JA(0x02068358)) == 0xe92d4070u && w_(JA(0x02068368)) == 0xe5940000u && w_(JA(0x020395e4)) >= 0x02000000u) { SetPcCallback(JA(0x020682f0), r1Rec3Chk); SetPcCallback(JA(0x02068358), r1Rec3Chk); }   // m254
     fprintf(stderr, "VGFX: %s sprite graphics beyond 64 KB on (256 KB)\n", c.name); return true; }
 static u32 gColHeapAt = 0;
 static void colHeapCreate(u32* R, u32) {   // 0x02052EC4 (cmp r0, r1: object heap start / end from the region table)
-    if (!gColHeapAt || R[4] != 0x02120f90u) return;
+    if (!gColHeapAt || R[4] != JA(0x02120f90u)) return;
     R[0] = gColHeapAt; R[1] = gColHeapAt + 0x100000; fprintf(stderr, "COLHEAP object heap created in extended RAM %08x .. %08x\n", R[0], R[1]); }
 // m193 (Plant Kingdom 2: vine trunks drawn pink): the allocator shares a slot by palette id alone (0x02075184: id == table id -> reference +1),
 // but the game reuses ids for different colours in different parts of an act. On the DS the earlier objects are gone before the later ones
@@ -374,20 +384,20 @@ static void srPalDedup(u32* R, u32) {
     if (s_ < 3 || s_ > 15) return;
     static const int lim_ = getenv("SR_PALDEDUP_FREE") ? atoi(getenv("SR_PALDEDUP_FREE")) : (gPalIdShare ? 4 : 16);   // (SR_PAL_SPLITID: always, same id and colours only)
     static const bool anyId_ = gPalIdShare;   // m178 rule: any id with equal colours (default)
-    auto ref_ = [&](u32 k) -> s16& { return *(s16*)(M + 0x021399ac + 4 * k - 0x02000000); };
-    auto id_ = [&](u32 k) -> u16& { return *(u16*)(M + 0x021399aa + 4 * k - 0x02000000); };
+    auto ref_ = [&](u32 k) -> s16& { return *(s16*)(M + JA(0x021399ac) + 4 * k - 0x02000000); };
+    auto id_ = [&](u32 k) -> u16& { return *(u16*)(M + JA(0x021399aa) + 4 * k - 0x02000000); };
     int free_ = 0; for (u32 k = 3; k < 16; k++) free_ += ref_(k) == 0;
     if (free_ > lim_) return;
-    const u8* a_ = M + 0x02139c2a + 32 * s_ - 0x02000000; const u8* af_ = M + 0x02139a2a + 32 * s_ - 0x02000000;
+    const u8* a_ = M + JA(0x02139c2a) + 32 * s_ - 0x02000000; const u8* af_ = M + JA(0x02139a2a) + 32 * s_ - 0x02000000;
     if (getenv("SR_PALDBG")) { fprintf(stderr, "PALNEW slot %u id %04x:", s_, id_(s_)); for (int q = 0; q < 8; q++) fprintf(stderr, " %02x", a_[q]); fprintf(stderr, " |"); for (int q = 0; q < 8; q++) fprintf(stderr, " %02x", af_[q]); fprintf(stderr, "\n"); }
     for (u32 t = 3; t < 16; t++) { if (t == s_ || ref_(t) <= 0) continue;
         if (!anyId_ && !gPalIdShare && id_(t) != id_(s_)) continue;   // m193: the game's own sharing (same id), now only with the same colours too
-        if (memcmp(a_, M + 0x02139c2a + 32 * t - 0x02000000, 32) || memcmp(af_, M + 0x02139a2a + 32 * t - 0x02000000, 32)) continue;
+        if (memcmp(a_, M + JA(0x02139c2a) + 32 * t - 0x02000000, 32) || memcmp(af_, M + JA(0x02139a2a) + 32 * t - 0x02000000, 32)) continue;
         ref_(t)++; ref_(s_) = 0; id_(s_) = 0; R[4] = t; gPalMerged++;
         if (getenv("SR_SPRLOG")) fprintf(stderr, "PALDEDUP slot %u -> %u (same colours; %d free before)\n", s_, t, free_);
         return; } }
 static void srPalFull(u32* R, u32) { if (gVPMatch >= 0 || gVPLoad >= 0) return; if (R[4] >= R[0]) { gPalFull++; if (getenv("SR_SPRLOG")) fprintf(stderr, "PALFULL sprite palette slots full (id %04x): slot 15 without its colours\n", R[5]); } }
-static bool gStateJustLoaded = false; static u32 gStateLoads = 0; static bool gSuperFlag = false; static bool gColSameBlk = false;   // m280: the game's own Super / Burning flag this frame (set before srSuperTick: transformation flash)
+static bool gStateJustLoaded = false; static u32 gStateLoads = 0; static bool gSuperFlag = false; static bool gOwnSuper = false; /* m316 (user state 0d19758a): the games' own Super battles (Colors 'exboss', Rush zone 8, Rush Adventure scene 17): those Super colours are the game's, never swept */ static bool gColSameBlk = false;   // m280: the game's own Super / Burning flag this frame (set before srSuperTick: transformation flash)
    // m265: set by a state load, cleared after the heap / ITCM guards saw it
 static const u32 SR_R1_POOL = 0x100000u; static u32 gR1PoolAt = 0;   // m246: Rush 1 spare block for the object heap (extended RAM)
 static const u32 SR_SUPER_AREA = 0x30000u;   // m176: extended RAM kept for the Super models (top)
@@ -496,7 +506,7 @@ static void p2End(u32* R, u32) { srWatchChk("p2End", 0); gP2Cnt[5]++; if (!gP2On
         return std::abs(cx_ - gPlyE[0]) < plyR_ && std::abs(cy_ - gPlyE[1]) < plyR_; }();                // player keep the screen place they were built with (as the 3D player), not the world place
     n_.nearP = nearPly_;   // m220: a piece next to the player (all pieces of its object keep screen terms at export)
     { static const int wt_ = getenv("SR_ENTWHY") ? atoi(getenv("SR_ENTWHY")) : -1; if (wt_ >= 0 && (int)(o_[2] & 0x3FF) == wt_) fprintf(stderr, "ENTWHY f%d x %d y %d capvoff %d fixed %d hud %d near %d view %d,%d slotpc %08x obj %08x\n", gFrameI, n_.x, n_.y, (int)gP2CapVOff, (int)gP2Fixed, (int)hudLike_, (int)nearPly_, gViewNow[0], gViewNow[1], gP2SlotPC, gP2Obj); }
-    if (!gP2CapVOff && !gP2Fixed && !hudLike_ && !nearPly_ && gViewNow[0] != (s32)0x80000000 && gViewNow[1] != (s32)0x80000000) { n_.x += gViewNow[0]; n_.y += gViewNow[1]; n_.mgr |= 0x1000u; n_.cvx = gViewNow[0]; n_.cvy = gViewNow[1]; if (gGameK == 2) n_.ccx = (s32)p2Rd32(0x02163EC4u + 0x2C); }   // m261: + the DS camera X (20.12) the game placed it with (Colors)   // m212: kept in world terms (+ the view it was placed with) until the list is sent
+    if (!gP2CapVOff && !gP2Fixed && !hudLike_ && !nearPly_ && gViewNow[0] != (s32)0x80000000 && gViewNow[1] != (s32)0x80000000) { n_.x += gViewNow[0]; n_.y += gViewNow[1]; n_.mgr |= 0x1000u; n_.cvx = gViewNow[0]; n_.cvy = gViewNow[1]; if (gGameK == 2) n_.ccx = (s32)p2Rd32(JA(0x02163EC4u) + 0x2C); }   // m261: + the DS camera X (20.12) the game placed it with (Colors)   // m212: kept in world terms (+ the view it was placed with) until the list is sent
     { static const bool od_ = getenv("SR_P2_OBJDBG") != nullptr; if (od_ && !(o_[0] & 0x100)) { n_.aff[0] = (s16)(gP2Obj & 0xFFFF); n_.aff[1] = (s16)(gP2Obj >> 16); } }
     if (gP2Slot <= gP2LastSlot[e_] || !gP2CycBase[e_]) gP2CycBase[e_] = gP2Slot;   // first slot of this list = the shadow OAM buffer's start
     const u32 ab_ = gP2AffBase[e_] ? gP2AffBase[e_] : gP2CycBase[e_];
@@ -505,8 +515,8 @@ static void p2End(u32* R, u32) { srWatchChk("p2End", 0); gP2Cnt[5]++; if (!gP2On
     if (gP2CapSl[e_].size() > 8192) gP2CapSl[e_].clear(); gP2CapSl[e_].push_back(gP2Slot);   // (games without the allocator hooks: bounded)
     if (gP2StaleOn && !(n_.mgr & 0x100) && gP2Obj >= 0x02000000 && gP2Obj + 0x60 < 0x02400000 + melonDS::ExtMainRAM) {   // m180 (SR_SPRLOG, Rush Adventure): sprite objects whose graphics block is free (stale)
         const u8* M_ = gP2N->MainRAM; auto r32_ = [&](u32 a) { return *(const u32*)(M_ + ((a - 0x02000000) & 0xFFFFFC)); }; auto r16_ = [&](u32 a) { return *(const u16*)(M_ + ((a - 0x02000000) & 0xFFFFFE)); };
-        const u32 en_ = r32_(gP2Obj + 4) & 1, ad_ = r32_(gP2Obj + 0x44), cap_ = r16_(r32_(0x02078d58) + 2 * en_), rb_ = r32_(0x02078d5c) + en_ * 2048;
-        const u32 off_ = r16_(r32_(0x02078d60) + 2 * en_), sh_ = r16_(r32_(0x02078d64) + 2 * en_), vb_ = r32_(r32_(0x02078d68) + 4 * en_);
+        const u32 en_ = r32_(gP2Obj + 4) & 1, ad_ = r32_(gP2Obj + 0x44), cap_ = r16_(r32_(JA(0x02078d58)) + 2 * en_), rb_ = r32_(JA(0x02078d5c)) + en_ * 2048;
+        const u32 off_ = r16_(r32_(JA(0x02078d60)) + 2 * en_), sh_ = r16_(r32_(JA(0x02078d64)) + 2 * en_), vb_ = r32_(r32_(JA(0x02078d68)) + 4 * en_);
         if (ad_ >= vb_ && cap_ <= 1024) { const s32 k_ = (s32)(((ad_ - vb_) >> 5) >> sh_) - (s32)off_; bool used_ = false;
             for (u32 j_ = 0; j_ < cap_ && (s32)j_ <= k_; ) { const u16 n2_ = r16_(rb_ + 2 * j_); if (n2_) { if (k_ >= (s32)j_ && k_ < (s32)(j_ + n2_)) { used_ = true; break; } j_ += n2_; } else j_++; }
             gP2StaleTot++; if (!used_ && k_ >= 0) { gP2StaleN++; if (gP2StaleLog < 40) { gP2StaleLog++; fprintf(stderr, "STALEGFX f%d obj %08x eng %u block %d at %d,%d\n", gFrameI, gP2Obj, en_, k_, n_.x, n_.y); } } } }
@@ -600,66 +610,66 @@ static void p2Profile(const char* game) { gP2ObjId = strcmp(game, "ASC") != 0 &&
             {0x0203307c, P2_YLO, 0, -2}, {0x02033084, P2_YHI, 9, -2, 0, 1}, {0x0203308c, P2_RST, 0, 0}, {0x020330c4, P2_RST, 0, 0},
             {0x020330cc, P2_PRE, 0, 0}, {0x020330d0, P2_SLOT, 8, 9}, {0x020331c0, P2_END, 0, 0},
             // shatter pieces / particles 0x0206AE60-0x0206B1F4 (x r5, y r4) and 0x0206B5F0-0x0206B700 (x r11, y r8)
-            {0x0206b044, P2_XLO, 0, 0}, {0x0206b04c, P2_XHI, 5, 0, 0, 1}, {0x0206b054, P2_RST, 0, 0}, {0x0206b058, P2_YLO, 0, -2}, {0x0206b060, P2_YHI, 4, -2, 0, 1}, {0x0206b068, P2_RST, 0, 0}, {0x0206b078, P2_RST, 0, 0},
-            {0x0206b120, P2_PRE, 0, 0}, {0x0206b124, P2_SLOT, 5, 4}, {0x0206b1bc, P2_END, 0, 0},
-            {0x0206b618, P2_XLO, 0, 0}, {0x0206b620, P2_XHI, 11, 0, 0, 1}, {0x0206b628, P2_RST, 0, 0}, {0x0206b62c, P2_YLO, 0, -2}, {0x0206b634, P2_YHI, 8, -2, 0, 1}, {0x0206b63c, P2_RST, 0, 0}, {0x0206b64c, P2_RST, 0, 0},
-            {0x0206b654, P2_PRE, 0, 0}, {0x0206b658, P2_SLOT, 11, 8}, {0x0206b6f0, P2_END, 0, 0} }; }
+            {JA(0x0206b044), P2_XLO, 0, 0}, {JA(0x0206b04c), P2_XHI, 5, 0, 0, 1}, {JA(0x0206b054), P2_RST, 0, 0}, {JA(0x0206b058), P2_YLO, 0, -2}, {JA(0x0206b060), P2_YHI, 4, -2, 0, 1}, {JA(0x0206b068), P2_RST, 0, 0}, {JA(0x0206b078), P2_RST, 0, 0},
+            {JA(0x0206b120), P2_PRE, 0, 0}, {JA(0x0206b124), P2_SLOT, 5, 4}, {JA(0x0206b1bc), P2_END, 0, 0},
+            {JA(0x0206b618), P2_XLO, 0, 0}, {JA(0x0206b620), P2_XHI, 11, 0, 0, 1}, {JA(0x0206b628), P2_RST, 0, 0}, {JA(0x0206b62c), P2_YLO, 0, -2}, {JA(0x0206b634), P2_YHI, 8, -2, 0, 1}, {JA(0x0206b63c), P2_RST, 0, 0}, {JA(0x0206b64c), P2_RST, 0, 0},
+            {JA(0x0206b654), P2_PRE, 0, 0}, {JA(0x0206b658), P2_SLOT, 11, 8}, {JA(0x0206b6f0), P2_END, 0, 0} }; }
     if (!strcmp(game, "A3Y")) {   // Rush Adventure: integer cells 0x020806xx-0x02080B3C, 20.12 / affine cells 0x02080E00-0x020812B4; slot allocator 0x0207D578 (r0 engine, r1 bucket)
         gP2Centre = true;
-        gP2Gen = { {0x0208073c, P2_XLO, 1, 0} /* m151: was 0x02080738 (the sub before the compare: flipped objects left of the DS screen were cut) */, {0x02080750, P2_XHI, 1, 0}, {0x02080768, P2_XLO, 1, 0}, {0x0208077c, P2_XHI, 1, 0},
-                   {0x020807a0, P2_YLO, 1, -1}, {0x020807b4, P2_YHI, 1, -1}, {0x020807cc, P2_YLO, 1, -1}, {0x020807e0, P2_YHI, 1, -1},
+        gP2Gen = { {JA(0x0208073c), P2_XLO, 1, 0} /* m151: was 0x02080738 (the sub before the compare: flipped objects left of the DS screen were cut) */, {JA(0x02080750), P2_XHI, 1, 0}, {JA(0x02080768), P2_XLO, 1, 0}, {JA(0x0208077c), P2_XHI, 1, 0},
+                   {JA(0x020807a0), P2_YLO, 1, -1}, {JA(0x020807b4), P2_YHI, 1, -1}, {JA(0x020807cc), P2_YLO, 1, -1}, {JA(0x020807e0), P2_YHI, 1, -1},
                    // per-screen visibility of a sprite (0x020815D0: screen 0 = top / engine A at [+104], screen 1 at [+108]; r4)
-                   {0x02081648, P2_XLO, 4, 0}, {0x02081658, P2_XHI, 4, 0}, {0x02081670, P2_XLO, 4, 0}, {0x02081680, P2_XHI, 4, 0},
-                   {0x020816a4, P2_YLO, 4, 0}, {0x020816b4, P2_YHI, 4, 0}, {0x020816cc, P2_YLO, 4, 0}, {0x020816dc, P2_YHI, 4, 0},
-                   {0x02081714, P2_ZERO, 4, 0}, {0x0208173c, P2_ZERO, 4, 0},   // screen 1 (bottom): hidden - screen 0 covers the whole view (one pass, engine A)
-                   {0x020809b8, P2_XR, 2, 1}, {0x020809cc, P2_YR, 1, 0}, {0x02080a24, P2_PRE, 0, 0}, {0x02080a28, P2_SLOT, 8, 9}, {0x02080b14, P2_END, 0, 0},
-                   {0x02081058, P2_XR, 1, 0}, {0x0208106c, P2_YR, 1, 0}, {0x02081198, P2_PRE, 0, 0}, {0x0208119c, P2_SLOT, 11, 9}, {0x02081294, P2_END, 0, 0},
+                   {JA(0x02081648), P2_XLO, 4, 0}, {JA(0x02081658), P2_XHI, 4, 0}, {JA(0x02081670), P2_XLO, 4, 0}, {JA(0x02081680), P2_XHI, 4, 0},
+                   {JA(0x020816a4), P2_YLO, 4, 0}, {JA(0x020816b4), P2_YHI, 4, 0}, {JA(0x020816cc), P2_YLO, 4, 0}, {JA(0x020816dc), P2_YHI, 4, 0},
+                   {JA(0x02081714), P2_ZERO, 4, 0}, {JA(0x0208173c), P2_ZERO, 4, 0},   // screen 1 (bottom): hidden - screen 0 covers the whole view (one pass, engine A)
+                   {JA(0x020809b8), P2_XR, 2, 1}, {JA(0x020809cc), P2_YR, 1, 0}, {JA(0x02080a24), P2_PRE, 0, 0}, {JA(0x02080a28), P2_SLOT, 8, 9}, {JA(0x02080b14), P2_END, 0, 0},
+                   {JA(0x02081058), P2_XR, 1, 0}, {JA(0x0208106c), P2_YR, 1, 0}, {JA(0x02081198), P2_PRE, 0, 0}, {JA(0x0208119c), P2_SLOT, 11, 9}, {JA(0x02081294), P2_END, 0, 0},
                    // m141: the two per-screen cell builders (objects drawn on both screens with per-screen offsets [obj+104 + 4 * screen], loop r9 =
                    //  engine; entry clip only when obj [+0x3C] & 0x800): integer cells 0x02081Axx-0x02081CF4 (x r11, y r8) and affine cells
                    //  0x020823xx-0x02082704 (x [sp+0x1C], y [sp+0x18]). Not hooked before: their sprites vanished off the DS screen (user: invisible sprites).
-                   {0x02081b54, P2_XR, 1, 0}, {0x02081b6c, P2_YR, 1, 0, 0, -109}, {0x02081bcc, P2_PRE, 0, 1}, {0x02081bd0, P2_SLOT, 11, 8}, {0x02081ce0, P2_END, 0, 0},
+                   {JA(0x02081b54), P2_XR, 1, 0}, {JA(0x02081b6c), P2_YR, 1, 0, 0, -109}, {JA(0x02081bcc), P2_PRE, 0, 1}, {JA(0x02081bd0), P2_SLOT, 11, 8}, {JA(0x02081ce0), P2_END, 0, 0},
                    // m141: more than 128 sprites per engine (the whole view's): the allocator's full path (0x0207D594 .. bx lr 0x0207D5A4) returns a
                    //  dummy slot and the builders stop drawing. In the single-emulator worker it hands out slots in extra RAM instead (captured only;
                    //  the DS's own OAM list is unchanged).
-                   {0x0207d578, P2_OVE, 0, 0}, {0x0207d58c, P2_OVT, 2, 0}, {0x0207d5a4, P2_OVF, 0, 1}, {0x0207d5a8, P2_OVR, 2, 0}, {0x0207d610, P2_ALL, 0, 0},
-                   {0x020824a4, P2_XR, 1, 0}, {0x020824bc, P2_YR, 1, 0, 0, -109}, {0x020825dc, P2_PRE, 0, 1}, {0x020825e0, P2_SLOTS, 0x1c, 0x18}, {0x020826fc, P2_END, 0, 0} }; }
+                   {JA(0x0207d578), P2_OVE, 0, 0}, {JA(0x0207d58c), P2_OVT, 2, 0}, {JA(0x0207d5a4), P2_OVF, 0, 1}, {JA(0x0207d5a8), P2_OVR, 2, 0}, {JA(0x0207d610), P2_ALL, 0, 0},
+                   {JA(0x020824a4), P2_XR, 1, 0}, {JA(0x020824bc), P2_YR, 1, 0, 0, -109}, {JA(0x020825dc), P2_PRE, 0, 1}, {JA(0x020825e0), P2_SLOTS, 0x1c, 0x18}, {JA(0x020826fc), P2_END, 0, 0} }; }
     if (!strcmp(game, "BXS")) {   // Colors: one builder 0x0205B1xx-0x0205B580 (x r11, y r9; entry clip 0x0205B364 / 0x0205B374), slot allocator 0x020552D8 (r0 engine, r1 bucket);
         gP2Centre = true;           //  per-screen visibility 0x0205B8F0 (r6; screen 0 [+104], screen 1 [+108])
-        gP2Gen = { {0x0205b364, P2_XR, 1, 0}, {0x0205b374, P2_YR, 1, 0}, {0x0205b46c, P2_PRE, 0, 0}, {0x0205b470, P2_SLOT, 11, 9}, {0x0205b560, P2_END, 0, 0},
-                   {0x0205b92c, P2_XLO, 6, 0}, {0x0205b93c, P2_XHI, 6, 0}, {0x0205b954, P2_XLO, 6, 0}, {0x0205b964, P2_XHI, 6, 0},
-                   {0x0205b984, P2_YLO, 6, 0}, {0x0205b994, P2_YHI, 6, 0}, {0x0205b9a8, P2_YLO, 6, 0}, {0x0205b9b8, P2_YHI, 6, 0},
-                   {0x0205b9ec, P2_ZERO, 6, 0}, {0x0205ba14, P2_ZERO, 6, 0},
+        gP2Gen = { {JA(0x0205b364), P2_XR, 1, 0}, {JA(0x0205b374), P2_YR, 1, 0}, {JA(0x0205b46c), P2_PRE, 0, 0}, {JA(0x0205b470), P2_SLOT, 11, 9}, {JA(0x0205b560), P2_END, 0, 0},
+                   {JA(0x0205b92c), P2_XLO, 6, 0}, {JA(0x0205b93c), P2_XHI, 6, 0}, {JA(0x0205b954), P2_XLO, 6, 0}, {JA(0x0205b964), P2_XHI, 6, 0},
+                   {JA(0x0205b984), P2_YLO, 6, 0}, {JA(0x0205b994), P2_YHI, 6, 0}, {JA(0x0205b9a8), P2_YLO, 6, 0}, {JA(0x0205b9b8), P2_YHI, 6, 0},
+                   {JA(0x0205b9ec), P2_ZERO, 6, 0}, {JA(0x0205ba14), P2_ZERO, 6, 0},
                    // integer cells 0x0205AA04-0x0205AE94 (x r8, y r9)
-                   {0x0205aac0, P2_XLO, 1, 0}, {0x0205aad4, P2_XHI, 1, 0}, {0x0205aaec, P2_XLO, 1, 0}, {0x0205ab00, P2_XHI, 1, 0},
-                   {0x0205ab24, P2_YLO, 1, -1}, {0x0205ab38, P2_YHI, 1, -1}, {0x0205ab50, P2_YLO, 1, -1}, {0x0205ab64, P2_YHI, 1, -1},
+                   {JA(0x0205aac0), P2_XLO, 1, 0}, {JA(0x0205aad4), P2_XHI, 1, 0}, {JA(0x0205aaec), P2_XLO, 1, 0}, {JA(0x0205ab00), P2_XHI, 1, 0},
+                   {JA(0x0205ab24), P2_YLO, 1, -1}, {JA(0x0205ab38), P2_YHI, 1, -1}, {JA(0x0205ab50), P2_YLO, 1, -1}, {JA(0x0205ab64), P2_YHI, 1, -1},
                    // m140: affine cells of objects with per-screen offsets 0x0205C5xx-0x0205C970 (rings; loop r9 = engine 0 / 1, x [sp+0x1C], y [sp+0x18];
                    //  entry clip 0x0205C728 / 0x0205C73C when obj [+0x3C] & 0x800; slot allocator call 0x0205C828)
-                   {0x0205c728, P2_XR, 1, 0}, {0x0205c73c, P2_YR, 1, 0, 0, -109}, {0x0205c828, P2_PRE, 0, 0}, {0x0205c82c, P2_SLOTS, 0x1c, 0x18}, {0x0205c94c, P2_END, 0, 0},
+                   {JA(0x0205c728), P2_XR, 1, 0}, {JA(0x0205c73c), P2_YR, 1, 0, 0, -109}, {JA(0x0205c828), P2_PRE, 0, 0}, {JA(0x0205c82c), P2_SLOTS, 0x1c, 0x18}, {JA(0x0205c94c), P2_END, 0, 0},
                    // m141: allocator 0x020552D8 as Rush Adventure's: extra slots past 128 (single-emulator worker), every slot recorded (screen-fixed UI)
-                   {0x020552d8, P2_OVE, 0, 0}, {0x020552ec, P2_OVT, 2, 0}, {0x02055300, P2_OVF, 0, 1}, {0x02055304, P2_OVR, 2, 0}, {0x02055368, P2_ALL, 0, 0},
-                   {0x0205ad28, P2_XR, 2, 1}, {0x0205ad38, P2_YR, 1, 0}, {0x0205ad84, P2_PRE, 0, 0}, {0x0205ad88, P2_SLOT, 8, 9}, {0x0205ae6c, P2_END, 0, 0} };
+                   {JA(0x020552d8), P2_OVE, 0, 0}, {JA(0x020552ec), P2_OVT, 2, 0}, {JA(0x02055300), P2_OVF, 0, 1}, {JA(0x02055304), P2_OVR, 2, 0}, {JA(0x02055368), P2_ALL, 0, 0},
+                   {JA(0x0205ad28), P2_XR, 2, 1}, {JA(0x0205ad38), P2_YR, 1, 0}, {JA(0x0205ad84), P2_PRE, 0, 0}, {JA(0x0205ad88), P2_SLOT, 8, 9}, {JA(0x0205ae6c), P2_END, 0, 0} };
         // m253 (user: 2 of 3 flowers invisible until passed and approached from the other side): the per-screen integer-cell builder
         //  0x0205BCxx-0x0205BF90 (Rush Adventure's 0x02081Axx, hooked there in m141) was never hooked: loop r9 = engine, x r7, y r8, entry clip
         //  0x0205BE04 / 0x0205BE14 when obj [+0x3C] & 0x800, slot allocator call 0x0205BE68, loop end 0x0205BF70. Its sprites were missing from the view.
-        if (getenv("SR_COL_PSB")) {   /* opt-in: never reached in the flower scene (the cause was the group manager, below); untested */ const P2Hook ps_[] = { {0x0205be04, P2_XR, 1, 0}, {0x0205be14, P2_YR, 1, 0, 0, -109}, {0x0205be68, P2_PRE, 0, 1}, {0x0205be6c, P2_SLOT, 7, 8}, {0x0205bf70, P2_END, 0, 0} };
+        if (getenv("SR_COL_PSB")) {   /* opt-in: never reached in the flower scene (the cause was the group manager, below); untested */ const P2Hook ps_[] = { {JA(0x0205be04), P2_XR, 1, 0}, {JA(0x0205be14), P2_YR, 1, 0, 0, -109}, {JA(0x0205be68), P2_PRE, 0, 1}, {JA(0x0205be6c), P2_SLOT, 7, 8}, {JA(0x0205bf70), P2_END, 0, 0} };
             for (const auto& h_ : ps_) gP2Gen.push_back(h_); } }
     for (auto& h : gP2Gen) SetPcCallback(h.pc, p2Gen);
     if (getenv("SR_FREEEXTLOG")) {   // m265 debug: Rush 1 heap frees (0x020CD084) of blocks outside main RAM (the Super area / pool)
-        SetPcCallback(0x020cd084, [](u32* R, u32) { if (R[1] >= 0x02400000u) fprintf(stderr, "FREEEXT f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); }
+        SetPcCallback(JA(0x020cd084), [](u32* R, u32) { if (R[1] >= 0x02400000u) fprintf(stderr, "FREEEXT f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); }
     if (getenv("SR_MATRECLOG")) {   // m265 debug: Rush 1 G3D material record writes (0x0202473C: r4 record, r6 material index) into buffers outside the Super area
-        SetPcCallback(0x0202473c, [](u32* R, u32) { static int n_ = 0; if (R[4] >= 0x020AFF00u && R[4] < 0x02250000u && R[6] >= (u32)atoi(getenv("SR_MATRECLOG")) && n_++ < 300) fprintf(stderr, "MATREC f%d rec %08x idx %u r8 %08x\n", gFrameI, R[4], R[6], R[8]); }); }
+        SetPcCallback(0x0202473c, [](u32* R, u32) { static int n_ = 0; if (R[4] >= JA(0x020AFF00u) && R[4] < 0x02250000u && R[6] >= (u32)atoi(getenv("SR_MATRECLOG")) && n_++ < 300) fprintf(stderr, "MATREC f%d rec %08x idx %u r8 %08x\n", gFrameI, R[4], R[6], R[8]); }); }
     if (getenv("SR_REC_LR")) {   // m264 debug: every record placed from one caller (lr)
         static u32 lrw_ = strtoul(getenv("SR_REC_LR"), nullptr, 16);
-        SetPcCallback(0x0206b768, [](u32* R, u32 pc) { (void)pc; if (!gP2N || R[14] != lrw_) return; static int n_ = 0;
+        SetPcCallback(JA(0x0206b768), [](u32* R, u32 pc) { (void)pc; if (!gP2N || R[14] != lrw_) return; static int n_ = 0;
             if (n_++ < 4000) fprintf(stderr, "RECLR f%d r0 %d r1 %d r2 %08x r3 %08x rec %08x flags %04x\n", gFrameI, (s32)R[0] >> 8, (s32)R[1] >> 8, R[2], R[3], p2Rd32(R[13]), R[3] ? p2Rd32(R[3] + 92) & 0xFFFF : 0); }); }
     if (getenv("SR_REC_SCR")) {   // m264 debug: callers placing screen-space records (flag 0x80 in [r3+92]) through 0x0206B768
-        SetPcCallback(0x0206b768, [](u32* R, u32 pc) { (void)pc; if (!gP2N || !R[3]) return; const u32 f_ = p2Rd32(R[3] + 92) & 0xFFFF; static int n_ = 0;
+        SetPcCallback(JA(0x0206b768), [](u32* R, u32 pc) { (void)pc; if (!gP2N || !R[3]) return; const u32 f_ = p2Rd32(R[3] + 92) & 0xFFFF; static int n_ = 0;
             if ((f_ & 0x80) && n_++ < 400) fprintf(stderr, "RECSCR f%d lr %08x r0 %d r1 %d obj %08x rec %08x flags %04x\n", gFrameI, R[14], (s32)R[0] >> 8, (s32)R[1] >> 8, R[3], p2Rd32(R[13]), f_); }); }
     if (getenv("SR_REC_CAM")) {   // m264 debug: the camera registers after the view hook (0x0206B898) for every record placed
-        SetPcCallback(0x0206b8a8, [](u32* R, u32 pc) { (void)pc; static int n_ = 0; if (n_++ < 4000) fprintf(stderr, "RECCAM f%d rec %08x r4 %d r12 %d r6 %04x lr? obj %08x\n", gFrameI, R[8], (s32)R[4], (s32)R[12], R[6] & 0xFFFF, R[9]); }); }
+        SetPcCallback(JA(0x0206b8a8), [](u32* R, u32 pc) { (void)pc; static int n_ = 0; if (n_++ < 4000) fprintf(stderr, "RECCAM f%d rec %08x r4 %d r12 %d r6 %04x lr? obj %08x\n", gFrameI, R[8], (s32)R[4], (s32)R[12], R[6] & 0xFFFF, R[9]); }); }
     if (const char* sd_ = getenv("SR_REC_CALLER")) {   // m264 debug: callers of Rush 1's sprite-record placer 0x0206B768 for one record ([sp] at entry)
         static u32 rec_ = 0; rec_ = (u32)strtoul(sd_, nullptr, 16);
-        SetPcCallback(0x0206b768, [](u32* R, u32 pc) { (void)pc; if (gP2N && p2Rd32(R[13]) == rec_) fprintf(stderr, "RECCALL f%d lr %08x r0 %08x r1 %08x r2 %08x r3 %08x sp4 %08x sp8 %08x\n", gFrameI, R[14], R[0], R[1], R[2], R[3], p2Rd32(R[13] + 4), p2Rd32(R[13] + 8)); }); }
+        SetPcCallback(JA(0x0206b768), [](u32* R, u32 pc) { (void)pc; if (gP2N && p2Rd32(R[13]) == rec_) fprintf(stderr, "RECCALL f%d lr %08x r0 %08x r1 %08x r2 %08x r3 %08x sp4 %08x sp8 %08x\n", gFrameI, R[14], R[0], R[1], R[2], R[3], p2Rd32(R[13] + 4), p2Rd32(R[13] + 8)); }); }
     if (const char* pr_ = getenv("SR_P2_PROBE")) { const char* q_ = pr_; while (*q_) { u32 a_ = (u32)strtoul(q_, nullptr, 16); if (a_) { gP2Probe[a_] = 0; SetPcCallback(a_, p2ProbeCb); } const char* c_ = strchr(q_, ','); if (!c_) break; q_ = c_ + 1; } }
     fprintf(stderr, "P2: %s profile, %d hooks\n", game, (int)gP2Gen.size()); }
 static bool gR1SteamOn = false; static s32 gR1SteamV[3] = {0, 0, 0}; static melonDS::NDS* gR1SteamN = nullptr;   // m264: Zone 5 steam view camera
@@ -741,7 +751,7 @@ static SrSuperBlob* srBlobs(int game) {   // m176: the Super model blobs of this
 // m176 (Rush / Colors): the player render object found from the stage model file: the file is found in RAM by its first 32 bytes (the
 // blob's SIG1), then the word holding its model's address inside a render object (the three blend-function pointers after it are code).
 // Returns the address of that word (NNSG3dRenderObj.resMdl), 0 if not found; searched again at most every 20 frames.
-static const u32 kSraTaskEnd = 0x02144800u;   // m284 (user state 20362447: cheats dead after a reload): Rush Adventure's task pool (0x1C per task from 0x0213F7E4) runs past
+static const u32 kSraTaskEnd = JA(0x02144800u);   // m284 (user state 20362447: cheats dead after a reload): Rush Adventure's task pool (0x1C per task from 0x0213F7E4) runs past
 // 0x02140400 (the old scan end); with many tasks alive the player task sat at 0x02140478 and was never found. Pointers in the pool reach 0x021437D8.
 static bool gFlashArmed = false; static bool gSuperQuiet = false;   // m306: the next Super end restores at once (no white end ramp / pulse)   // m282: a transformation is waiting for its Super model swap (the player model is looked for every 2 frames, not 20)
 static u32 srFindRO(melonDS::NDS& nds, int i, int game) {
@@ -752,7 +762,7 @@ static u32 srFindRO(melonDS::NDS& nds, int i, int game) {
     { static int last_ = -100; if (gFlashArmed ? i - last_ < 2 : i < next_) return 0; last_ = i; next_ = i + 20; }
     SrSuperBlob* bs = srBlobs(game);
     const u32 top_ = 0x02400000u + (melonDS::ExtMainRAM > SR_SUPER_AREA ? melonDS::ExtMainRAM - SR_SUPER_AREA : 0u);
-    auto isCode = [](u32 v) { return v >= 0x02000000u && v < 0x02100000u; };
+    auto isCode = [](u32 v) { return v >= 0x02000000u && v < JA(0x02100000u); };
     for (u32 a = 0x02000000u; a + 64 < top_; a += 4) {
         if (a >= 0x023FF000u && a < 0x02400000u) continue;
         if (rd(a) != 0x30444D42u) continue;
@@ -787,7 +797,13 @@ static void srSuperTick2(melonDS::NDS& nds, int i, int game, bool superNow, u32 
       static int last_ = -1000;                                                    //  player's palettes in RAM copies and re-uploads them every frame; a death can copy the
       static int swUntil_ = 600; static u32 swLd_ = 0; if (swLd_ != gStateLoads) { swLd_ = gStateLoads; swUntil_ = i + 600; } if (superNow || roA_ || gStateJustLoaded || gSuperStrip) swUntil_ = i + 600;   // m288: the sweeps cost 15-35 ms (4+ MB scans per blob) -
       //  only for 600 frames after Super / a pulse / a state load / a save (when stale Super or white copies can exist), not all the time (a hitch every 30 frames)
-      if (!swOff_ && !superNow && !roA_ && i - last_ >= 1 && (i < swUntil_ || getenv("SR_SWEEP_ALWAYS"))) {   /* m281: not while the Super model is still in (the end ramp) */                               //  Super-coloured copy into the next life's block (new address), and a save state taken
+      if (game == 1) gOwnSuper = nds.MainRAM[0x022C457C - 0x02000000] == 8 && nds.MainRAM[0x022C457D - 0x02000000] == 2;
+      else if (game == 0) gOwnSuper = (*(u16*)(nds.MainRAM + (JA(0x021395D0) - 0x02000000)) & 0xFF) == 17;
+      if (gOwnSuper && game == 2 && i < swUntil_ && (i & 3) == 0) { SrSuperBlob& B = bs_[0];   // m316: a state saved after the m307-m316 sweep holds the stock colours in Super Sonic's slot (0xC0; the stage Sonic's own is 0): the game's come back
+          if (B.ok && B.copies.size() && B.plof.size() == B.copies.size() && B.plb.size() == B.copies.size()) for (size_t k = 0; k < B.copies.size(); k++) { const auto& sp_ = B.copies[k].pal; const u32 n_ = (u32)std::min(sp_.size(), B.plb[k].size()), a_ = 0xC0u + B.plof[k] - B.plof[0];
+              if (n_ < 8 || a_ + n_ > 0x130u || !memcmp(sp_.data(), B.plb[k].data(), n_)) continue; bool ok_ = true; for (u32 q = 0; q < n_ && ok_; q++) { int bk_; u8* p_ = srPalPtr(nds.GPU, a_ + q, bk_); ok_ = p_ && *p_ == B.plb[k][q]; }
+              if (ok_) { srVramCopy(nds.GPU, true, a_, sp_.data(), nullptr, n_); fprintf(stderr, "SUPERMODEL f%d final battle: Super palette %zu back at %05x\n", i, k, a_); } } }
+      if (!swOff_ && !gOwnSuper && !superNow && !roA_ && i - last_ >= 1 && (i < swUntil_ || getenv("SR_SWEEP_ALWAYS"))) {   /* m281: not while the Super model is still in (the end ramp) */                               //  Super-coloured copy into the next life's block (new address), and a save state taken
         last_ = i; int fixed_ = 0; static u32 swCur_ = 0x02000000u; const u32 swTop_ = 0x02400000u + melonDS::ExtMainRAM - SR_SUPER_AREA;   // m288: a 256 KB slice per frame (a full pass ~20 frames)
         const u32 swLo_ = swCur_, swHi_ = std::min(swTop_, swCur_ + 0x40000u + 0x400u); swCur_ = (swCur_ + 0x40000u >= swTop_) ? 0x02000000u : swCur_ + 0x40000u;                                                 //  while Super carries the Super colours with it. While not Super, every 30 frames: a set
         for (int w_ = 0; w_ < 4; w_++) { SrSuperBlob& B = bs_[w_];                 //  of copies that holds the Super palettes (all of them, at their file-relative places,
@@ -1042,7 +1058,7 @@ static void srSuperTick2(melonDS::NDS& nds, int i, int game, bool superNow, u32 
         // draw the Super model too - they share its VRAM textures, so the stage model there showed the Super textures with stage palettes.
         // Found every 20 frames (words holding the stage model, followed by three blend-function pointers), kept on it every frame.
         for (u32 x_ : extraRO_) keep_(x_);
-        if (i >= extraNext_) { extraNext_ = i + 20; auto isCode_ = [](u32 v) { return v >= 0x02000000u && v < 0x02100000u; };
+        if (i >= extraNext_) { extraNext_ = i + 20; auto isCode_ = [](u32 v) { return v >= 0x02000000u && v < JA(0x02100000u); };
             for (u32 h = 0x02000000u; h + 0x20 < MA_; h += 4) { if (h >= 0x023FF000u && h < 0x02400000u) continue; if (h == roA_ || (u32)rdS(h) != roOrig_) continue;
                 if (!isCode_((u32)rdS(h + 8)) || !isCode_((u32)rdS(h + 0x10)) || !isCode_((u32)rdS(h + 0x18))) continue;
                 *(u32*)(nds.MainRAM + mo9(h)) = tgt_; if (!getenv("SR_SUPER_REC264")) recFix_(h); if (std::find(extraRO_.begin(), extraRO_.end(), h) == extraRO_.end()) { extraRO_.push_back(h); if (getenv("SR_SUPERLOG")) fprintf(stderr, "SUPERMODEL f%d extra render object %08x\n", i, h); } } } }   // the game set its stage model again (after the spin ball): the Super one again
@@ -1214,7 +1230,7 @@ int main(int argc, char** argv)
             if (gStartEdge && (run_ > 0 || adv_)) { gPause = true; run_ = 0; } else if (adv_) { if (++run_ >= 10) gPause = false; } else if (t_ == 0) { gPause = false; run_ = 0; } };
         // Addendum 117: Unlimited Time (cheats bit 5): the level timer is held at 1 frame (0:00:01) just before each frame runs; gTimer is the timer as the
         // game would have it (it advances by what the game added since our write), so pause / act-end / Super tests keep working.
-        static u32 gTimer = 0; static bool tHeld = false; const u32 TA_ = (isSRA ? 0x021338C8 : isColors ? 0x0212089C : 0x022C4580) - 0x02000000;
+        static u32 gTimer = 0; static bool tHeld = false; const u32 TA_ = (isSRA ? JA(0x021338C8) : isColors ? JA(0x0212089C) : 0x022C4580) - 0x02000000;
         const u32 TH_ = isSRA ? 0 : 1;   /* Rush Adventure shows the timer one frame later: hold 0 so it reads 0'00"01 */
         { u32 raw_ = *(u32*)(nds.MainRAM + TA_); if (tHeld && raw_ >= TH_) gTimer += raw_ - TH_; else gTimer = raw_; }
         pauseTick(gTimer);
@@ -1229,9 +1245,9 @@ int main(int argc, char** argv)
                          static const signed char rw_[28] = {0,1,0,2, 0,1,2, 0,1,0,2, 0,1,2, 0,1,2, 0,1,0,2, 0,1,2, 0,0,0,0};
                          sraPage = (sraStage >= 0 && sraStage < 28) ? pg_[sraStage] : -1; sraRow = sraPage >= 0 ? rw_[sraStage] : 0;
                          sraJump = getenv("SR_SRA_NOJUMP") ? 0 : 1; }
-                     if (getenv("SR_SRATASK")) { static u32 last = 0; u32 v = *(u32*)(nds.MainRAM + 0x021395D0 - 0x02000000); if (v != last) { fprintf(stderr, "SCENE f%d %08x\n", i, v); last = v; } }
+                     if (getenv("SR_SRATASK")) { static u32 last = 0; u32 v = *(u32*)(nds.MainRAM + JA(0x021395D0) - 0x02000000); if (v != last) { fprintf(stderr, "SCENE f%d %08x\n", i, v); last = v; } }
                      if (sraJump) {   // scene manager S = 0x021395C0 (table 0x02111718, 0x2C per scene): +0x10 current, +0x14/+0x18 next, +0x1C 1 = change requested
-                         u8* S_ = nds.MainRAM + (0x021395C0 - 0x02000000); int cur_ = *(s16*)(S_ + 0x10);
+                         u8* S_ = nds.MainRAM + (JA(0x021395C0) - 0x02000000); int cur_ = *(s16*)(S_ + 0x10);
                          auto go_ = [&](int n) { *(s16*)(S_ + 0x18) = (s16)n; *(u32*)(S_ + 0x14) = *(u32*)(S_ + 4) + 0x2c * n; *(u32*)(S_ + 0x1c) = 1; };
                          if (getenv("SR_SRATASK") && (i % 20 == 0)) fprintf(stderr, "JUMP f%d ph%d cur%d st%u jt%d\n", i, sraJump, cur_, *(u32*)(S_ + 0x1c), sraJt);
                          if (*(u32*)(S_ + 0x1c) == 0) {
@@ -1248,41 +1264,41 @@ int main(int argc, char** argv)
                                  else if (t_ >= 380 && t_ < ta_ && (t_ - 380) % 60 < 6) { x_ = 244; y_ = 18; }
                                  else if (t_ >= ta_ + 160 && t_ < ta_ + 166) { x_ = 130; y_ = 101; }   // Hidden Island pages: single ACT button lower down
                                  else if (t_ >= ta_ + 60 && t_ < ta_ + 66) { int r_ = getenv("SR_SRA_PAGES") ? sraRow : 0; x_ = 130; y_ = 63 + 28 * r_ + (r_ == 2 ? 2 : 0); }
-                                 if (t_ >= ta_ + 50) *(u16*)(nds.MainRAM + (0x0213947C - 0x02000000)) = (u16)sraStage;
+                                 if (t_ >= ta_ + 50) *(u16*)(nds.MainRAM + (JA(0x0213947C) - 0x02000000)) = (u16)sraStage;
                                  else if (t_ > ta_ + 400) sraJump = 0;   // gave up
                                  if (x_ >= 0) tc = 0x10000 | ((u32)y_ << 8) | (u32)x_; }
                              else if (sraJump == 2 && sraJt > 0) sraJump = 0; } }   // left the Stage Select (the stage is loading)
                      cheats &= (3u << 28) | 0xFF; melonDS::TraceOracle::SetHookDeltaAt(0x020054d8, 0x200, sraStage >= 0 ? sraStage : (s32)0x80000000);
                      // Addendum 72: the copy's source (menu field u16 0x0213947C) also selects the music: keep it in step once the stage index took the chosen value
                      if (getenv("SR_SRA_JUMP")) melonDS::TraceOracle::SetHookDeltaAt(0x0200552c, 0x200, sraStage >= 0 ? sraStage : (s32)0x80000000);   // Addendum 77: the stage loader itself (table 0x0210DCC0 index), so hub/sailing entries load the chosen stage too
-                     if (sraStage >= 0) { u16& si = *(u16*)(nds.MainRAM + (0x021339F4 - 0x02000000)); u16& mf = *(u16*)(nds.MainRAM + (0x0213947C - 0x02000000)); if (si == (u16)sraStage && mf != si) mf = si; } }
+                     if (sraStage >= 0) { u16& si = *(u16*)(nds.MainRAM + (JA(0x021339F4) - 0x02000000)); u16& mf = *(u16*)(nds.MainRAM + (JA(0x0213947C) - 0x02000000)); if (si == (u16)sraStage && mf != si) mf = si; } }
         static char sraTag[8] = {0}; static bool sraView = false; static bool sraBossNow = false; static bool sraSuper = false; static const s32 sraOFF = (s32)0x80000000;
         if (isSRA) {   // Addendum 67: Sonic Rush Adventure. Cameras: two records at 0x02133AC8 / 0x02133B38 (+4 X, +8 Y, 20.12); the camera update
             // (0x02009B98) passes A.x, A.y, B.x, B.y to 0x02070EE4, which stores the sprite renderer's camera: we SET r0-r3 there to the view.
             // 3D: the game's 3D camera is left alone; the worker's view offset vs the game camera is applied as a screen-space shift (melonDS Shift3DX/Y).
             auto rdS = [&](u32 a) -> s32 { return *(s32*)(nds.MainRAM + (mo9(a) & ~3u)); };
-            if (getenv("SR_SRADBG") && i % 60 == 0) fprintf(stderr, "SRA f%d idx %d cam %d,%d pl %08x\n", i, (int)*(u16*)(nds.MainRAM + (0x021339F4 - 0x02000000)), rdS(0x02133ACC) >> 12, rdS(0x02133AD0) >> 12, (u32)rdS(0x0213F928));
-            { u32 sidx = *(u16*)(nds.MainRAM + (0x021339F4 - 0x02000000)); u32 L = sidx < 64 ? (u32)rdS(0x0210DCC0 + 8 * sidx) : 0; memset(sraTag, 0, 8);   /* stage index (u16) -> static table of (file list, count) */                 // stage: the current load list (16-byte entries, name pointer at +8)
+            if (getenv("SR_SRADBG") && i % 60 == 0) fprintf(stderr, "SRA f%d idx %d cam %d,%d pl %08x\n", i, (int)*(u16*)(nds.MainRAM + (JA(0x021339F4) - 0x02000000)), rdS(JA(0x02133ACC)) >> 12, rdS(JA(0x02133AD0)) >> 12, (u32)rdS(JA(0x0213F928)));
+            { u32 sidx = *(u16*)(nds.MainRAM + (JA(0x021339F4) - 0x02000000)); u32 L = sidx < 64 ? (u32)rdS(JA(0x0210DCC0) + 8 * sidx) : 0; memset(sraTag, 0, 8);   /* stage index (u16) -> static table of (file list, count) */                 // stage: the current load list (16-byte entries, name pointer at +8)
               if (L >= 0x02000000 && L < 0x02400000) for (int k = 0; k < 64; k++) { u32 np = (u32)rdS(L + 4 * k); if (np < 0x02000000 || np >= 0x02400000) continue;
                   const char* nm = (const char*)nds.MainRAM + (np - 0x02000000); if (!strncmp(nm, "/narc/z", 7)) { const char* u = strstr(nm, "_map.narc"); if (u && u - nm - 6 <= 6) { int n = (int)(u - nm - 6); memcpy(sraTag, nm + 6, n); memcpy(sraTag + n, ".dc", 3 < 8 - n ? 3 : 8 - n); break; } } } }
             static const s32 Dp = getenv("SR_CLIPX") ? atoi(getenv("SR_CLIPX")) : 0; static const int aH = getenv("SR_A_HALF") ? atoi(getenv("SR_A_HALF")) : 0;
             bool on = vx != sraOFF && vy != sraOFF && sraTag[0] == 'z'; sraView = on;
             { u32 dcA_ = nds.GPU.GPU2D_A.DispCnt; sraBossNow = !on && std::string(sraTag, strnlen(sraTag, 8)).find("boss") != std::string::npos && (dcA_ & 0x108) == 0x108;   /* SRA arenas use mode 3 (BG0 3D + BG1-3) */   // Addendum 83: boss arena (3D on BG0): full-frame passes as Rush's bosses:
-              melonDS::TraceOracle::SetHookDeltaAtCond(0x02071e78, 0x2003, sraBossNow ? Dp * 4096 : 0, 1);    // each worker's sprites at camera X + D, 3D window shifted by D before clipping (ClipXPx)
-              melonDS::TraceOracle::SetHookDeltaAtCond(0x02071e78, 0x2003, sraBossNow ? Dp * 4096 : 0, 2); }
+              melonDS::TraceOracle::SetHookDeltaAtCond(JA(0x02071e78), 0x2003, sraBossNow ? Dp * 4096 : 0, 1);    // each worker's sprites at camera X + D, 3D window shifted by D before clipping (ClipXPx)
+              melonDS::TraceOracle::SetHookDeltaAtCond(JA(0x02071e78), 0x2003, sraBossNow ? Dp * 4096 : 0, 2); }
             s32 yA = vy + 192 * aH, yB = vy + 192 * (1 - aH);
             using namespace melonDS::TraceOracle;
             // Addendum 71: the camera copy at 0x02139620 (stored by 0x02070EE4) is also read by game logic, so changing it there made the workers'
             // games diverge (collisions, rings, items). Override it only where the sprite renderer reads it: 0x02071E78, r3 = X, r2 = Y, r7 = screen.
-            SetHookDeltaAtCond(0x02071e78, 0x2203, on ? vx * 4096 : sraOFF, 1); SetHookDeltaAtCond(0x02071e78, 0x2202, on ? yA * 4096 : sraOFF, 1);
-            SetHookDeltaAtCond(0x02071e78, 0x2203, on ? vx * 4096 : sraOFF, 2); SetHookDeltaAtCond(0x02071e78, 0x2202, on ? yB * 4096 : sraOFF, 2);
+            SetHookDeltaAtCond(JA(0x02071e78), 0x2203, on ? vx * 4096 : sraOFF, 1); SetHookDeltaAtCond(JA(0x02071e78), 0x2202, on ? yA * 4096 : sraOFF, 1);
+            SetHookDeltaAtCond(JA(0x02071e78), 0x2203, on ? vx * 4096 : sraOFF, 2); SetHookDeltaAtCond(JA(0x02071e78), 0x2202, on ? yB * 4096 : sraOFF, 2);
             { static const bool p2_ = (getenv("SR_P2") && Dp == 0 && aH == 0) || getenv("SR_P2_LOGONLY"); gP2LogOnly = getenv("SR_P2_LOGONLY") != nullptr; static const s32 p2ox_ = getenv("SR_P2_OX") ? atoi(getenv("SR_P2_OX")) : 213;   // Phase 2: one sprite pass for the view
               if (p2_) { static bool reg_ = false; if (!reg_) { reg_ = true; gP2N = &nds; if (getenv("SR_P2_W")) gP2W = atoi(getenv("SR_P2_W")); if (getenv("SR_P2_H")) gP2H = atoi(getenv("SR_P2_H")); p2Profile("A3Y"); gP2StaleOn = getenv("SR_SPRLOG") != nullptr; }
                 gP2On = on; gP2XL = p2ox_; if (getenv("SR_P2ONLOG")) { static u32 c0_ = 0, c2_ = 0; static u32 pc_[8] = {0}; fprintf(stderr, "P2ON f%d on %d vx %d vy %d cnt", i, (int)on, vx, vy); for (int k_ = 0; k_ < 8; k_++) { fprintf(stderr, " %u", gP2Cnt[k_] - pc_[k_]); pc_[k_] = gP2Cnt[k_]; } fprintf(stderr, " done %zu %zu\n", gP2Done[0].size(), gP2Done[1].size()); (void)c0_; (void)c2_; } } }   // centre-camera mode: the centre worker's own sprite cameras
             // Addendum 71: object spawn rectangle (0x020383E0, from the game camera): widen so objects exist across the wide view (same in every
             // worker, so lockstep holds). left/top/right/bottom in 20.12 before the >>12. SR_SRA_SPAWN=px (default 256), 0 = off.
             { static const int sw0_ = getenv("SR_SRA_SPAWN") ? atoi(getenv("SR_SRA_SPAWN")) : 256; const int sw = (sw0_ && getenv("SR_P2") && !getenv("SR_SRA_SPAWN")) ? std::max(256, (int)gP2XL + 32) : sw0_;   /* m190: wider views (21:9 and up): the spawn range follows the view (DS screen + the view's side + 32) */ const bool st_ = sraTag[0] == 'z' && gMemLvl < 1, stv_ = sraTag[0] == 'z' && gMemLvl < 2;   /* Addendum 120: memory guard (spawn off at level 1, keep range at level 2) */
-              SetHookDeltaAt(0x020383f8, 0, st_ ? -sw * 4096 : 0); SetHookDeltaAt(0x02038430, 0, st_ ? sw * 4096 : 0);
+              SetHookDeltaAt(JA(0x020383f8), 0, st_ ? -sw * 4096 : 0); SetHookDeltaAt(JA(0x02038430), 0, st_ ? sw * 4096 : 0);
               // m249 (user: no rings / bombs on Plant Kingdom 1's three vines): the spawn routine creates an object only while it is inside the list range but
               // OUTSIDE that rectangle (the game's 'visible' area). Types 122 / 123 are the vine section's emitters: the game calls them every frame while they
               // are off the DS screen and they launch the rings and bombs. Inside the widened rectangle they were never called. For those two types the
@@ -1290,28 +1306,28 @@ int main(int argc, char** argv)
               // DS-sized rectangle again; every other object keeps the wide one. SR_SRA_EMITWIDE=1: old.
               gSraSpW = st_ ? sw : 0;
               { static bool cb_ = false; if (!cb_ && !getenv("SR_SRA_EMITWIDE")) { cb_ = true; gHeapN = &nds;
-                  melonDS::TraceOracle::SetPcCallback(0x020386e8, [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] += gSraSpW; });
-                  melonDS::TraceOracle::SetPcCallback(0x02038714, [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] -= gSraSpW; });
-                  melonDS::TraceOracle::SetPcCallback(0x02038740, [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] += gSraSpW / 2; });
-                  melonDS::TraceOracle::SetPcCallback(0x0203876c, [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] -= gSraSpW / 2; }); } }
-              SetHookDeltaAt(0x02038410, 2, st_ ? -sw * 2048 : 0); SetHookDeltaAt(0x02038450, 0, st_ ? sw * 2048 : 0);
+                  melonDS::TraceOracle::SetPcCallback(JA(0x020386e8), [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] += gSraSpW; });
+                  melonDS::TraceOracle::SetPcCallback(JA(0x02038714), [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] -= gSraSpW; });
+                  melonDS::TraceOracle::SetPcCallback(JA(0x02038740), [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] += gSraSpW / 2; });
+                  melonDS::TraceOracle::SetPcCallback(JA(0x0203876c), [](u32* R, u32) { const u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[4] + 2) & 0x3FFFFE)); if (gSraSpW && (t_ == 122 || t_ == 123)) R[1] -= gSraSpW / 2; }); } }
+              SetHookDeltaAt(JA(0x02038410), 2, st_ ? -sw * 2048 : 0); SetHookDeltaAt(JA(0x02038450), 0, st_ ? sw * 2048 : 0);
               // Addendum 74 (same pair as Rush, Addenda 34/36): the spawn loop's grid range is the camera +/- a per-list margin (ldrh at 0x0203846C, 3 lists),
               // and objects are drawn/kept only while the visibility test 0x02073550 (DS screens + margin r2) passes. Widen both.
               static const int lm0_ = getenv("SR_SRA_LIST") ? atoi(getenv("SR_SRA_LIST")) : 256, vm0_ = getenv("SR_SRA_VIS") ? atoi(getenv("SR_SRA_VIS")) : 400; const int lm = (lm0_ && !getenv("SR_SRA_LIST")) ? std::max(lm0_, sw) : lm0_, vm = (vm0_ && !getenv("SR_SRA_VIS")) ? std::max(vm0_, sw + 144) : vm0_;   /* m190: keep range stays 144 past the spawn range */   /* Addendum 119: spawn margin back to 256: at 400 stage objects spawned beyond their own despawn distance and were created / deleted every frame; Machine Labyrinth then deleted a freed object (stray byte write into a sprite resource slot -> data abort, frozen game, deterministic). Keep range (vis) stays 400 > spawn. Addendum 118: 400 / 400 (objects no longer vanish behind the player in the wide view); needs the 2x clock (1x: 1-frame desync, stage 11) */   // Addendum 89: wider (320/400) desyncs workers (stage 11, deterministic): kept at 256 / 240 until the draw-side divergence is found (ADDENDUM 89)
               { static const int l16_ = getenv("SR_SRA_LIST16") ? atoi(getenv("SR_SRA_LIST16")) : -1;   // test: the ring list (margin 16) widened by its own amount (-1 = lm)
-                if (l16_ < 0) { SetHookDeltaAt(0x02038470, 2, st_ ? lm : 0); }
-                else { SetHookDeltaAt(0x02038470, 2, 0); SetHookDeltaAtCond(0x02038470, 0x1002, st_ ? 256 + lm : (s32)0x80000000, 256); SetHookDeltaAtCond(0x02038470, 0x1002, st_ ? 16 + l16_ : (s32)0x80000000, 16); } } SetHookDeltaAt(0x02073550, 2, stv_ ? vm : 0); }
+                if (l16_ < 0) { SetHookDeltaAt(JA(0x02038470), 2, st_ ? lm : 0); }
+                else { SetHookDeltaAt(JA(0x02038470), 2, 0); SetHookDeltaAtCond(JA(0x02038470), 0x1002, st_ ? 256 + lm : (s32)0x80000000, 256); SetHookDeltaAtCond(JA(0x02038470), 0x1002, st_ ? 16 + l16_ : (s32)0x80000000, 16); } } SetHookDeltaAt(JA(0x02073550), 2, stv_ ? vm : 0); }
             melonDS::TraceOracle::HudAnyPal = true; melonDS::TraceOracle::HudPalMax = sraBossNow ? 15 : 2; melonDS::TraceOracle::HideHudPal = (on || sraBossNow) && (Dp != 0 || aH) && !getenv("SR_SHOW_SIDE_HUD");   // Addendum 72: SRA HUD = OBJ priority 0
-            s32 cAx = rdS(0x02133ACC) >> 12, cAy = rdS(0x02133AD0) >> 12;
+            s32 cAx = rdS(JA(0x02133ACC)) >> 12, cAy = rdS(JA(0x02133AD0)) >> 12;
             { static const bool lcb_ = !getenv("SR_3D_NOLISTCB"); const s32 dy_ = aH ? 0 : (getenv("SR_DBG3DY") ? atoi(getenv("SR_DBG3DY")) : 0);
               if (lcb_) { g3N_ = &nds; g3Mode_ = 1; g3On_ = on; g3vx_ = vx; g3vy_ = yA + dy_; melonDS::ListStart3D = listStart3D_; }
               else { melonDS::Shift3DX = on ? vx - cAx : 0; melonDS::Shift3DY = on ? yA - cAy + dy_ : 0; } }
             { // Addendum 70: SRA cheats. Player struct pointer 0x0213F880 (stages and tutorial): +0x64/+0x68 X/Y (20.12), +0x69E rings (u16); lives u32 0x021338E0.
-              u32 P = 0; for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) {   /* Addendum 83: 0x02009C24 = the boss-arena player task (same struct) */ P = w_; break; } }
-              { static u32 lastP_ = 0; if (!P && lastP_ && inRam9(lastP_) && (u32)rdS(lastP_ + 0x10) == 0x5544 && (u32)rdS(lastP_ + 0x14) == 0x804) for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 0x10) == lastP_) { P = lastP_; break; }   /* m141: the player task's update routine changes with some states (looking up in the boss arenas): keep the same player struct while a task still owns it */
+              u32 P = 0; for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) {   /* Addendum 83: 0x02009C24 = the boss-arena player task (same struct) */ P = w_; break; } }
+              { static u32 lastP_ = 0; if (!P && lastP_ && inRam9(lastP_) && (u32)rdS(lastP_ + 0x10) == 0x5544 && (u32)rdS(lastP_ + 0x14) == 0x804) for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 0x10) == lastP_) { P = lastP_; break; }   /* m141: the player task's update routine changes with some states (looking up in the boss arenas): keep the same player struct while a task still owns it */
                 lastP_ = P; }   // Addendum 79: player task (update 0x02009AF8, work +0x10; struct +0xC = 0x0200AD64): its task slot varies
               if (getenv("SR_SRA_PPOS") && inRam9(P) && i % 20 == 0) fprintf(stderr, "PPOS f%d %d %d super %d P %08x\n", i, rdS(P + 0x64) >> 12, rdS(P + 0x68) >> 12, (int)sraSuper, P);   // debug (m207)
-              static u32 sraP = 0; sraP = P; gSraPl = inRam9(P) && sraTag[0] == 'z'; if (getenv("SR_SCNLOG")) { static int ps_ = -1; static bool pp_ = false; int sc_ = *(u16*)(nds.MainRAM + (0x021395D0 - 0x02000000)); if (sc_ != ps_ || pp_ != gSraPl) fprintf(stderr, "SCN f%d scene %d pl %d tag %.8s dispA %08x\n", i, sc_, (int)gSraPl, sraTag, nds.GPU.GPU2D_A.DispCnt); ps_ = sc_; pp_ = gSraPl; } { static const char* tp_ = getenv("SR_SRA_TP"); if (tp_ && inRam9(P)) for (const char* p_ = tp_; p_ && *p_; ) { int f_, x_, y_; if (sscanf(p_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) { *(s32*)(nds.MainRAM + (mo9(P + 0x64) & ~3u)) = x_ << 12; *(s32*)(nds.MainRAM + (mo9(P + 0x68) & ~3u)) = y_ << 12; fprintf(stderr, "SRA teleport f%d to %d,%d\n", i, x_, y_); } p_ = strchr(p_, ','); if (p_) p_++; } }   /* test helper: SR_SRA_TP=frame:x:y,... */ { static const int dt_ = getenv("SR_DESYNC_TEST") ? atoi(getenv("SR_DESYNC_TEST")) : -1; if (dt_ >= 0 && i == dt_ && getenv("SR_A_HALF") && inRam9(P)) { *(s32*)(nds.MainRAM + (mo9(P + 0x64) & ~3u)) += 40 << 12; fprintf(stderr, "DESYNC TEST f%d\n", i); } }   /* debug (Addendum 126): push this worker's player 40 px */ bool pOK = inRam9(P) && sraTag[0] == 'z' && (rdS(P + 0x64) >> 12) > 0;   // only in stage play
+              static u32 sraP = 0; sraP = P; gSraPl = inRam9(P) && sraTag[0] == 'z'; if (getenv("SR_SCNLOG")) { static int ps_ = -1; static bool pp_ = false; int sc_ = *(u16*)(nds.MainRAM + (JA(0x021395D0) - 0x02000000)); if (sc_ != ps_ || pp_ != gSraPl) fprintf(stderr, "SCN f%d scene %d pl %d tag %.8s dispA %08x\n", i, sc_, (int)gSraPl, sraTag, nds.GPU.GPU2D_A.DispCnt); ps_ = sc_; pp_ = gSraPl; } { static const char* tp_ = getenv("SR_SRA_TP"); if (tp_ && inRam9(P)) for (const char* p_ = tp_; p_ && *p_; ) { int f_, x_, y_; if (sscanf(p_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) { *(s32*)(nds.MainRAM + (mo9(P + 0x64) & ~3u)) = x_ << 12; *(s32*)(nds.MainRAM + (mo9(P + 0x68) & ~3u)) = y_ << 12; fprintf(stderr, "SRA teleport f%d to %d,%d\n", i, x_, y_); } p_ = strchr(p_, ','); if (p_) p_++; } }   /* test helper: SR_SRA_TP=frame:x:y,... */ { static const int dt_ = getenv("SR_DESYNC_TEST") ? atoi(getenv("SR_DESYNC_TEST")) : -1; if (dt_ >= 0 && i == dt_ && getenv("SR_A_HALF") && inRam9(P)) { *(s32*)(nds.MainRAM + (mo9(P + 0x64) & ~3u)) += 40 << 12; fprintf(stderr, "DESYNC TEST f%d\n", i); } }   /* debug (Addendum 126): push this worker's player 40 px */ bool pOK = inRam9(P) && sraTag[0] == 'z' && (rdS(P + 0x64) >> 12) > 0;   // only in stage play
               { // m272: cheats watchdog (always on, rare lines in wide/logs/worker_+0.log): the user sees all cheats stop after some respawns
                 // (rings 000, no Super, timer running) - not reproduced in 39 scripted deaths. Logs a flag change, and a stage with the cheats on
                 // where the player is not found / not valid for 2 s or the rings are not 88 for 2 s, with what the player search saw.
@@ -1321,25 +1337,25 @@ int main(int argc, char** argv)
                 lost_ = (inStage_ && (cheats & 1) && !pOK) ? lost_ + 1 : 0;
                 ringBad_ = (inStage_ && (cheats & 1) && pOK && *(u16*)(nds.MainRAM + mo9(P + 0x69E)) != 88 && *(u16*)(nds.MainRAM + mo9(P + 0x69E)) != 89) ? ringBad_ + 1 : 0;
                 if ((lost_ == 120 || ringBad_ == 120) && nLog_ < 40) { nLog_++; int nt_ = 0; char tl_[200] = {0}; int o_ = 0;
-                    for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { const u32 w_ = (u32)rdS(n_ + 0x10); nt_++; if (o_ < 160) o_ += snprintf(tl_ + o_, sizeof(tl_) - o_, " %08x:%08x(%04x/%x)", n_, w_, inRam9(w_) ? (u32)rdS(w_ + 0x10) & 0xFFFF : 0, inRam9(w_) ? (u32)rdS(w_ + 0x14) : 0); }
+                    for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { const u32 w_ = (u32)rdS(n_ + 0x10); nt_++; if (o_ < 160) o_ += snprintf(tl_ + o_, sizeof(tl_) - o_, " %08x:%08x(%04x/%x)", n_, w_, inRam9(w_) ? (u32)rdS(w_ + 0x10) & 0xFFFF : 0, inRam9(w_) ? (u32)rdS(w_ + 0x14) : 0); }
                     fprintf(stderr, "CHEATWD f%d %s: P %08x pOK %d tag %.8s x %d rings %d timer %u lives %u scene %u super %d tasks %d%s\n", i, lost_ == 120 ? "player lost" : "rings off", P, (int)pOK, sraTag, inRam9(P) ? rdS(P + 0x64) >> 12 : -1, inRam9(P) ? (int)*(u16*)(nds.MainRAM + mo9(P + 0x69E)) : -1, *(u32*)(nds.MainRAM + 0x1338C8), nds.MainRAM[0x1338E0], *(u16*)(nds.MainRAM + 0x1395D0), (int)sraSuper, nt_, tl_); } }
               if (getenv("SR_OBJPALLINE") && i % 10 == 0) for (int e_ = 0; e_ < 2; e_++) { const u16* h_ = melonDS::TraceOracle::CapObjPalHash[e_]; int ch_ = 0, first_ = -1; for (int l_ = 1; l_ < 192; l_++) if (h_[l_] != h_[l_ - 1]) { ch_++; if (first_ < 0) first_ = l_; } if (ch_) { const u16* op_ = (const u16*)&nds.GPU.Palette[e_ ? 0x600 : 0x200]; u32 s2_ = 0; for (int k = 0; k < 256; k++) s2_ = s2_ * 31 + op_[k]; const u16 hn_ = (u16)(s2_ ^ (s2_ >> 16)); int d0_ = 0, d1_ = 0; const u16* p0_ = op_; (void)p0_; fprintf(stderr, "OBJPALLINE f%d eng %d changes %d first line %d now=top %d now=bottom %d\n", i, e_, ch_, first_, (int)(hn_ == h_[0]), (int)(hn_ == h_[191])); (void)d0_; (void)d1_; } }   // m275 debug
-              if (const char* vl_ = getenv("SR_VISLOG")) { static bool vi_ = false; if (!vi_) { vi_ = true; static int vf_ = atoi(vl_); melonDS::TraceOracle::SetPcCallback(0x02073550, [](u32* R, u32) { if (gFrameI == vf_) fprintf(stderr, "VIS r0 %d r1 %d r2 %d r3 %d lr %08x\n", (s32)R[0], (s32)R[1], (s32)R[2], (s32)R[3], R[14]); }); } }   // m286 debug
+              if (const char* vl_ = getenv("SR_VISLOG")) { static bool vi_ = false; if (!vi_) { vi_ = true; static int vf_ = atoi(vl_); melonDS::TraceOracle::SetPcCallback(JA(0x02073550), [](u32* R, u32) { if (gFrameI == vf_) fprintf(stderr, "VIS r0 %d r1 %d r2 %d r3 %d lr %08x\n", (s32)R[0], (s32)R[1], (s32)R[2], (s32)R[3], R[14]); }); } }   // m286 debug
               vpFix15(nds);   // m275
               if (static const int pc_ = getenv("SR_PALCHK") ? atoi(getenv("SR_PALCHK")) : 0; pc_ > 0 && i % pc_ == 0) {   // m275 debug: sprite palette slot consistency (engine A)
-                  const u8* M_ = nds.MainRAM; const u8 lo_ = M_[0x021399a8 - 0x02000000]; int use_[16] = {0};
+                  const u8* M_ = nds.MainRAM; const u8 lo_ = M_[JA(0x021399a8) - 0x02000000]; int use_[16] = {0};
                   for (int e_ = 0; e_ < 128; e_++) { const u16 a0_ = *(const u16*)&nds.GPU.OAM[8 * e_], a2_ = *(const u16*)&nds.GPU.OAM[8 * e_ + 4]; if ((a0_ & 0x300) == 0x200 || (a0_ & 0x2000)) continue; use_[a2_ >> 12]++; }
                   char out_[600]; int o_ = 0;
-                  for (int sl_ = lo_; sl_ < 16 && o_ < 520; sl_++) { const u16 id_ = *(const u16*)(M_ + 0x021399aa + 4 * sl_ - 0x02000000); const s16 rf_ = *(const s16*)(M_ + 0x021399ac + 4 * sl_ - 0x02000000);
-                      const u16* fd_ = (const u16*)(M_ + 0x02139a2a + 32 * sl_ - 0x02000000); const u16* og_ = (const u16*)(M_ + 0x02139c2a + 32 * sl_ - 0x02000000); const u16* pr_ = (const u16*)&nds.GPU.Palette[0x200 + 32 * sl_];
+                  for (int sl_ = lo_; sl_ < 16 && o_ < 520; sl_++) { const u16 id_ = *(const u16*)(M_ + JA(0x021399aa) + 4 * sl_ - 0x02000000); const s16 rf_ = *(const s16*)(M_ + JA(0x021399ac) + 4 * sl_ - 0x02000000);
+                      const u16* fd_ = (const u16*)(M_ + JA(0x02139a2a) + 32 * sl_ - 0x02000000); const u16* og_ = (const u16*)(M_ + JA(0x02139c2a) + 32 * sl_ - 0x02000000); const u16* pr_ = (const u16*)&nds.GPU.Palette[0x200 + 32 * sl_];
                       int dF_ = 0, dO_ = 0; for (int c_ = 1; c_ < 16; c_++) { dF_ += (fd_[c_] & 0x7FFF) != (pr_[c_] & 0x7FFF); dO_ += (og_[c_] & 0x7FFF) != (pr_[c_] & 0x7FFF); }
                       if ((rf_ > 0 && dF_ && dO_) || (rf_ <= 0 && use_[sl_])) { o_ += snprintf(out_ + o_, sizeof(out_) - o_, " s%d id%04x ref%d oam%d dFade%d dOrig%d", sl_, id_, rf_, use_[sl_], dF_, dO_); if (rf_ > 0 && dF_ <= 2) for (int c_ = 1; c_ < 16; c_++) if ((fd_[c_] & 0x7FFF) != (pr_[c_] & 0x7FFF)) o_ += snprintf(out_ + o_, sizeof(out_) - o_, " [c%d fade %04x pal %04x orig %04x]", c_, fd_[c_], pr_[c_], og_[c_]); } }
                   if (o_) fprintf(stderr, "PALCHK f%d vp %d%s\n", i, vpUsed(), out_); }
-              { static const int ck_ = getenv("SR_SRACHK") ? atoi(getenv("SR_SRACHK")) : 0; if (ck_ > 0 && i % ck_ == 0) { int ntask_ = 0; u32 cand_[4] = {0}; for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { if (ntask_ < 4) cand_[ntask_] = (u32)rdS(n_ + 0x10); ntask_++; }   // m272 debug
+              { static const int ck_ = getenv("SR_SRACHK") ? atoi(getenv("SR_SRACHK")) : 0; if (ck_ > 0 && i % ck_ == 0) { int ntask_ = 0; u32 cand_[4] = {0}; for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { if (ntask_ < 4) cand_[ntask_] = (u32)rdS(n_ + 0x10); ntask_++; }   // m272 debug
                   fprintf(stderr, "SRACHK f%d P %08x pOK %d tag %.8s x %d rings %d cheats %02x timer %u lives %u tasks %d %08x(%04x/%x) %08x\n", i, P, (int)pOK, sraTag, inRam9(P) ? rdS(P + 0x64) >> 12 : -1, inRam9(P) ? (int)*(u16*)(nds.MainRAM + mo9(P + 0x69E)) : -1, cheats & 0xFF, *(u32*)(nds.MainRAM + 0x1338C8), nds.MainRAM[0x1338E0], ntask_, cand_[0], inRam9(cand_[0]) ? (u32)rdS(cand_[0] + 0x10) & 0xFFFF : 0, inRam9(cand_[0]) ? (u32)rdS(cand_[0] + 0x14) : 0, cand_[1]); } }
               if (pOK && (cheats & 1)) *(u16*)(nds.MainRAM + (P + 0x69E - 0x02000000)) = 88;
               { // Addendum 117: Extra (Super) final boss (scene 17): rings u16 0x0217865E and the counter before it (u16 0x0217865C, 99) are its own
-                static int keepX = -1; const bool xb_ = *(u16*)(nds.MainRAM + (0x021395D0 - 0x02000000)) == 17 && !getenv("SR_NO_FBCHEAT");   /* scene manager current scene 17 = the Extra boss (stage tag stays z11) */ u16& xr_ = *(u16*)(nds.MainRAM + (0x0217865E - 0x02000000)); u16& xl_ = *(u16*)(nds.MainRAM + (0x0217865C - 0x02000000));
+                static int keepX = -1; const bool xb_ = *(u16*)(nds.MainRAM + (JA(0x021395D0) - 0x02000000)) == 17 && !getenv("SR_NO_FBCHEAT");   /* scene manager current scene 17 = the Extra boss (stage tag stays z11) */ u16& xr_ = *(u16*)(nds.MainRAM + (JA(0x0217865E) - 0x02000000)); u16& xl_ = *(u16*)(nds.MainRAM + (JA(0x0217865C) - 0x02000000));
                 if (xb_ && (cheats & 1) && xr_ < 88) xr_ = 88;
                 if (xb_ && (cheats & 4) && xl_ <= 99) { if (keepX >= 0 && xl_ < keepX) xl_ = (u16)keepX; keepX = xl_; } else keepX = -1; }
               if (pOK && (cheats & 2)) *(u16*)(nds.MainRAM + (P + 0x618 - 0x02000000)) = 4800;   // Unlimited Boost: tension +0x618 (max 4800 = full red gauge, as the top-up monitor sets it; Addendum 83)
@@ -1349,14 +1365,14 @@ int main(int argc, char** argv)
                 bool aDown = !(km & 1), bDown = !(km & 2);
                 if (aDown && !prevA) sinceJ = 0; else if (sinceJ < 999) sinceJ++;
                 const bool pS_ = inRam9(P) && sraTag[0] == 'z';   /* m141: Super's own check: no x > 0 test (the boss arenas' coordinates can be negative) */
-                u16* rg = pS_ ? (u16*)(nds.MainRAM + (P + 0x69E - 0x02000000)) : nullptr; s32 lv = getenv("SR_SRA_LIVES32") ? *(s32*)(nds.MainRAM + (0x021338E0 - 0x02000000)) : (s32)nds.MainRAM[0x021338E0 - 0x02000000];   /* m271: lives is the low byte; byte +1 gets set in play (99 -> 355), so the s32 never fell below livesAt and Super survived deaths */
+                u16* rg = pS_ ? (u16*)(nds.MainRAM + (P + 0x69E - 0x02000000)) : nullptr; s32 lv = getenv("SR_SRA_LIVES32") ? *(s32*)(nds.MainRAM + (JA(0x021338E0) - 0x02000000)) : (s32)nds.MainRAM[JA(0x021338E0) - 0x02000000];   /* m271: lives is the low byte; byte +1 gets set in play (99 -> 355), so the s32 never fell below livesAt and Super survived deaths */
                 bool unlocked = (cheats & 8) || (cheats & 16);
                 if (getenv("SR_SUPERLOG") && bDown && !prevB && !pOK) {   // m161: where is the player structure (signature 0x5544 / 0x804) and who points to it
                     const u32 top_ = 0x02400000 + melonDS::ExtMainRAM; int nf_ = 0;
                     for (u32 a_ = 0x02000000; a_ + 0x18 < top_ && nf_ < 4; a_ += 4) { if (a_ >= 0x023FF000 && a_ < 0x02400000) continue; if ((u32)rdS(a_ + 0x10) == 0x5544 && (u32)rdS(a_ + 0x14) == 0x804) { nf_++;
-                        u32 ref_ = 0; for (u32 b_ = 0x02100000; b_ < 0x02180000; b_ += 4) if ((u32)rdS(b_) == a_) { ref_ = b_; break; }
+                        u32 ref_ = 0; for (u32 b_ = JA(0x02100000); b_ < JA(0x02180000); b_ += 4) if ((u32)rdS(b_) == a_) { ref_ = b_; break; }
                         fprintf(stderr, "SUPERLOG f%d struct %08x ref %08x reffn %08x\n", i, a_, ref_, ref_ ? (u32)rdS(ref_ - 8) : 0); } } }
-                if (getenv("SR_SUPERLOG") && bDown && !prevB && !pOK) for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) fprintf(stderr, "SUPERLOG f%d player-like task %08x fn %08x obj %08x\n", i, n_, (u32)rdS(n_ + 8), w_); }   // m161
+                if (getenv("SR_SUPERLOG") && bDown && !prevB && !pOK) for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) fprintf(stderr, "SUPERLOG f%d player-like task %08x fn %08x obj %08x\n", i, n_, (u32)rdS(n_ + 8), w_); }   // m161
                 if (getenv("SR_SUPERLOG") && bDown && !prevB) fprintf(stderr, "SUPERLOG f%d B: super %d pOK %d pS %d unlocked %d sinceJ %d rings %d tag %.8s lives %d/%d\n", i, (int)sraSuper, (int)pOK, (int)pS_, (int)unlocked, sinceJ, rg ? (int)*rg : -1, sraTag, (int)lv, (int)livesAt);   // m161
                 if (!sraSuper && pOK && unlocked && bDown && !prevB && sinceJ > 2 && sinceJ <= 45 && *rg >= 50 && (gTimerIdle < 8 || getenv("SR_COL_SUPER_ANYTIME"))) {   /* m222: only while the level timer runs */
                     sraSuper = true; drainS = 0; livesAt = lv; memcpy(tagAt, sraTag, 8); }
@@ -1397,11 +1413,11 @@ int main(int argc, char** argv)
               }
               sraPF = pOK ? ((*(u32*)(nds.MainRAM + (P + 0x5FC - 0x02000000)) >> 29) & 1) | ((*(s32*)(nds.MainRAM + (P + 0x6C - 0x02000000)) >> 12) < 0 ? 2u : 0u) : 0;   // bit 0: +0x5FC bit 29 (in the cannon), bit 1: depth +0x6C < 0 (out at the boss)
               { static FILE* pd_ = getenv("SR_PDUMP") ? fopen((std::string(getenv("SR_PDUMP")) + "." + std::to_string(getpid())).c_str(), "wb") : nullptr; if (pd_) { u8 z_[0x800] = {0}; if (pOK) memcpy(z_, nds.MainRAM + (P - 0x02000000), 0x800); fwrite(&i, 4, 1, pd_); fwrite(z_, 1, 0x800, pd_); } }   // debug: player struct per frame
-              if (static const char* fi_ = getenv("SR_SRA_FORCE_ITEM"); fi_) melonDS::TraceOracle::SetHookDeltaAt(0x0217428c, 0x202, ((u32)rdS(0x0217428c) == 0xe92d4038u) ? atoi(fi_) : (s32)0x80000000);   // test (m168): every monitor gives item N (dispatcher 0x0217428C, r2 = type: 6 barrier, 7 thunder barrier)
-              { static bool cbr_ = false; if (getenv("SR_SRA_SHLOG") && !cbr_) { cbr_ = true; melonDS::TraceOracle::SetPcCallback(0x02174298, [](u32* R, u32 pc) { fprintf(stderr, "ITEM type %u r1 %08x\n", R[2], R[1]); }); melonDS::TraceOracle::SetPcCallback(0x0200fd78, [](u32* R, u32 pc) { fprintf(stderr, "THUNDER r0 %08x\n", R[0]); }); } }
+              if (static const char* fi_ = getenv("SR_SRA_FORCE_ITEM"); fi_) melonDS::TraceOracle::SetHookDeltaAt(JA(0x0217428c), 0x202, ((u32)rdS(JA(0x0217428c)) == 0xe92d4038u) ? atoi(fi_) : (s32)0x80000000);   // test (m168): every monitor gives item N (dispatcher 0x0217428C, r2 = type: 6 barrier, 7 thunder barrier)
+              { static bool cbr_ = false; if (getenv("SR_SRA_SHLOG") && !cbr_) { cbr_ = true; melonDS::TraceOracle::SetPcCallback(JA(0x02174298), [](u32* R, u32 pc) { fprintf(stderr, "ITEM type %u r1 %08x\n", R[2], R[1]); }); melonDS::TraceOracle::SetPcCallback(0x0200fd78, [](u32* R, u32 pc) { fprintf(stderr, "THUNDER r0 %08x\n", R[0]); }); } }
               if (getenv("SR_SRA_TOMON") && pOK && (sraSuper || getenv("SR_SRA_TOMON_ANY")) && i % (getenv("SR_SRA_TOMON_ANY") ? 60 : 150) == 0) {   // test (m168): put the player on the nearest monitor (collision callback +0x23C = 0x021701EC)
                   const u32 top_ = 0x02400000 + melonDS::ExtMainRAM; s32 px_ = rdS(P + 0x64), py_ = rdS(P + 0x68); u32 best_ = 0; s64 bd_ = -1;
-                  for (u32 a_ = 0x02180000; a_ + 0x400 < top_; a_ += 4) { if (a_ >= 0x023FF000 && a_ < 0x02400000) continue; if ((u32)rdS(a_ + 0x23C) != 0x021701ECu) continue;
+                  for (u32 a_ = JA(0x02180000); a_ + 0x400 < top_; a_ += 4) { if (a_ >= 0x023FF000 && a_ < 0x02400000) continue; if ((u32)rdS(a_ + 0x23C) != JA(0x021701ECu)) continue;
                       s64 dx_ = (s64)(rdS(a_ + 0x64) - px_) >> 12, dy_ = (s64)(rdS(a_ + 0x68) - py_) >> 12, dd_ = dx_ * dx_ + dy_ * dy_; fprintf(stderr, "MON f%d %08x xy %d,%d pl %d,%d f18 %08x\n", i, a_, rdS(a_ + 0x64) >> 12, rdS(a_ + 0x68) >> 12, px_ >> 12, py_ >> 12, (u32)rdS(a_ + 0x18));
                       if (dd_ > 16 && (bd_ < 0 || dd_ < bd_)) { bd_ = dd_; best_ = a_; } }
                   if (best_) { *(s32*)(nds.MainRAM + (P + 0x64 - 0x02000000)) = rdS(best_ + 0x64); *(s32*)(nds.MainRAM + (P + 0x68 - 0x02000000)) = rdS(best_ + 0x68) - (8 << 12); fprintf(stderr, "TOMON f%d %08x\n", i, best_); } }
@@ -1431,18 +1447,18 @@ int main(int argc, char** argv)
                 if (want_ && !shP_ && (u32)rdS(MB_) == 0xE92D4010u && (u32)rdS(MT_) == 0xE92D4010u) { nds.ARM9Write32(MB_, 0xE12FFF1Eu); nds.ARM9Write32(MT_, 0xE12FFF1Eu); shP_ = true; }
                 else if (!want_ && (shP_ || ((!sraSuper || off_) && ((u32)rdS(MB_) == 0xE12FFF1Eu || (u32)rdS(MT_) == 0xE12FFF1Eu)))) {   /* m207: also a patch saved into an F5 state */ if ((u32)rdS(MB_) == 0xE12FFF1Eu) nds.ARM9Write32(MB_, 0xE92D4010u); if ((u32)rdS(MT_) == 0xE12FFF1Eu) nds.ARM9Write32(MT_, 0xE92D4010u); shP_ = false; }
                 if (want_ && (i & 3) == 0) {
-                    const u32 lo_ = melonDS::ExtMainRAM ? 0x02400000u : 0x02080000u, hi_ = melonDS::ExtMainRAM ? 0x02400000u + melonDS::ExtMainRAM : 0x023FF000u;
+                    const u32 lo_ = melonDS::ExtMainRAM ? 0x02400000u : JA(0x02080000u), hi_ = melonDS::ExtMainRAM ? 0x02400000u + melonDS::ExtMainRAM : 0x023FF000u;
                     for (u32 a_ = lo_; a_ + 0x120 < hi_; a_ += 4) { u32 v_ = (u32)rdS(a_ + 0xF4); if (v_ != 0x020311D4u && v_ != 0x02030EECu) continue; if ((u32)rdS(a_ + 0x11C) != P + 0x20 && (u32)rdS(a_ + 0x11C) != P) continue;
                         u32& f_ = *(u32*)(nds.MainRAM + mo9(a_ + 0x18)); if (!(f_ & 4)) { f_ |= 4; if (getenv("SR_SRA_SHLOG")) fprintf(stderr, "SHIDE f%d %08x\n", i, a_); } } }
                 if (wasS_ && !sraSuper && pOK && !off_) { u32 fl_ = (u32)rdS(P + 0x20 + 0x5D8);   /* m172: shield bits of the player object (task work + 0x20; the item dispatcher's r1) */ if (fl_ & 0x20000000u) gGsCall_ = MT_; else if (fl_ & 0x10000000u) gGsCall_ = MB_; }
                 wasS_ = sraSuper; }
               { static bool pdOn_ = false; if (!pdOn_ && !getenv("SR_NO_PALDEDUP") && (getenv("SR_PALDEDUP_FREE") == nullptr || atoi(getenv("SR_PALDEDUP_FREE")) >= 0)
-                    && *(u32*)(nds.MainRAM + (0x020752a0 - 0x02000000)) == 0x021399aau && *(u32*)(nds.MainRAM + (0x02075294 - 0x02000000)) == 0xe204000fu && *(u32*)(nds.MainRAM + (0x02075208 - 0x02000000)) == 0xa2440001u) {
-                    pdOn_ = true; gPalN = &nds; melonDS::TraceOracle::SetPcCallback(0x02075294, srPalDedup); gPalIdShare = getenv("SR_PAL_SPLITID") == nullptr; melonDS::TraceOracle::SetPcCallback(0x02075188, srPalIdCmp); melonDS::TraceOracle::SetPcCallback(0x02075208, srPalFull);
+                    && *(u32*)(nds.MainRAM + (JA(0x020752a0) - 0x02000000)) == JA(0x021399aau) && *(u32*)(nds.MainRAM + (JA(0x02075294) - 0x02000000)) == 0xe204000fu && *(u32*)(nds.MainRAM + (JA(0x02075208) - 0x02000000)) == 0xa2440001u) {
+                    pdOn_ = true; gPalN = &nds; melonDS::TraceOracle::SetPcCallback(JA(0x02075294), srPalDedup); gPalIdShare = getenv("SR_PAL_SPLITID") == nullptr; melonDS::TraceOracle::SetPcCallback(JA(0x02075188), srPalIdCmp); melonDS::TraceOracle::SetPcCallback(JA(0x02075208), srPalFull);
                     vpInstall(nds, VPC_SRA, false, "Rush Adventure"); vgInstall(nds, VGC_SRA); } }   // m177: sprite palette slots (see srPalDedup)
               if (const char* tl_ = getenv("SR_TASKLOG")) { static bool tlo_ = false; static int tf_ = atoi(tl_); if (!tlo_) { tlo_ = true; melonDS::TraceOracle::SetPcCallback(0x0200ad58, [](u32* R, u32) { static const int f0_ = atoi(getenv("SR_TASKLOG")); if (gFrameI >= f0_) fprintf(stderr, "TASK f%d obj %08x fn %08x sp %08x lr %08x\n", gFrameI, R[0], R[1], R[13], R[14]); }); melonDS::TraceOracle::SetPcCallback(0x0200ad38, [](u32* R, u32) { static const int f0_ = atoi(getenv("SR_TASKLOG")); if (gFrameI >= f0_) fprintf(stderr, "TENT f%d obj %08x lr %08x\n", gFrameI, R[0], R[14]); }); } (void)tf_; }
               if (getenv("SR_FREELOG") && i >= 280) { static u32 pv_[10] = {0}; for (int k_ = 0; k_ < 10; k_++) { u32 v_ = (u32)rdS(0x02400a84 + 0xE4 + 4 * k_); if (v_ != pv_[k_]) { fprintf(stderr, "SLOT f%d +%x %08x -> %08x super %d\n", i, 0xE4 + 4 * k_, pv_[k_], v_, (int)sraSuper); pv_[k_] = v_; } } }
-              if (getenv("SR_FREELOG")) { static bool fl_ = false; if (!fl_) { fl_ = true; gHeapN = &nds; if (getenv("SR_WATCHA")) gWatchA = (u32)strtoul(getenv("SR_WATCHA"), nullptr, 16); for (u32 pa_ : {0x2003310,0x20043c4,0x2007454,0x2008004,0x2021344,0x20398fc,0x2071b6c,0x2071c90,0x207292c,0x2082840,0x2082a70,0x2082aa8,0x2082ad0,0x20964b4,0x2098dd0,0x209aed0,0x209b154,0x209b3c8,0x20a1d44,0x20a214c,0x20a4540,0x20adf50,0x20adff0,0x20d0a94,0x20d33a8}) melonDS::TraceOracle::SetPcCallback(pa_, srE4Watch); melonDS::TraceOracle::SetPcCallback(0x02082a9c, [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "ANMFREE-A f%d ro %08x ptr %08x\n", gFrameI, R[7], R[1]); }); melonDS::TraceOracle::SetPcCallback(0x02082aac, [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "AFTERSTR f%d addr %08x mem %08x bus %08x\n", gFrameI, R[0] + 0xE4, *(u32*)(gHeapN->MainRAM + ((R[0] + 0xE4) & 0xFFFFFF)), gHeapN->ARM9Read32(R[0] + 0xE4)); }); melonDS::TraceOracle::SetPcCallback(0x0200ad38, [](u32* R, u32) { static u32 pv_ = 1; if (gFrameI >= 284 && gFrameI <= 286) { u32 v_ = *(u32*)(gHeapN->MainRAM + 0x400b68); if (v_ != pv_) { fprintf(stderr, "WATCH f%d task %08x fn %08x val %08x\n", gFrameI, R[0], *(u32*)(gHeapN->MainRAM + ((R[0] + 0xC) & 0xFFFFFF)), v_); pv_ = v_; } } }); melonDS::TraceOracle::SetPcCallback(0x02082ac8, [](u32* R, u32) { srWatchChk("anmalloc", 0); if (gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "ANMALLOC f%d anm %08x mdl %08x\n", gFrameI, R[1], R[2]); }); melonDS::TraceOracle::SetPcCallback(0x02082838, [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "ANMFREE-B f%d ro %08x ptr %08x lr? %08x\n", gFrameI, R[7], R[1], R[14]); }); melonDS::TraceOracle::SetPcCallback(0x020cdb10, [](u32* R, u32) { if (gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "FREECALL f%d r0 %08x r1 %08x caller %08x\n", gFrameI, R[0], R[1], R[14]); }); melonDS::TraceOracle::SetPcCallback(0x020cd084, [](u32* R, u32) { srWatchChk("free", R[14]); if ((R[0] >> 20) == 0x024 && gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "FREE f%d ptr %08x lr %08x sig %04x\n", gFrameI, R[1], R[14], *(u16*)(gHeapN->MainRAM + ((R[1] - 0x10) & 0xFFFFFF))); if ((R[0] >> 20) == 0x024 && (R[1] < 0x02400010 || R[1] >= 0x02500000)) fprintf(stderr, "BADFREE f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); } }
+              if (getenv("SR_FREELOG")) { static bool fl_ = false; if (!fl_) { fl_ = true; gHeapN = &nds; if (getenv("SR_WATCHA")) gWatchA = (u32)strtoul(getenv("SR_WATCHA"), nullptr, 16); for (u32 pa_ : std::initializer_list<u32>{0x2003310,0x20043c4,0x2007454,0x2008004,0x2021344,JA(0x20398fc),JA(0x2071b6c),JA(0x2071c90),JA(0x207292c),JA(0x2082840),JA(0x2082a70),JA(0x2082aa8),JA(0x2082ad0),JA(0x20964b4),JA(0x2098dd0),JA(0x209aed0),JA(0x209b154),JA(0x209b3c8),JA(0x20a1d44),JA(0x20a214c),JA(0x20a4540),JA(0x20adf50),JA(0x20adff0),JA(0x20d0a94),JA(0x20d33a8)}) melonDS::TraceOracle::SetPcCallback(pa_, srE4Watch); melonDS::TraceOracle::SetPcCallback(JA(0x02082a9c), [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "ANMFREE-A f%d ro %08x ptr %08x\n", gFrameI, R[7], R[1]); }); melonDS::TraceOracle::SetPcCallback(JA(0x02082aac), [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "AFTERSTR f%d addr %08x mem %08x bus %08x\n", gFrameI, R[0] + 0xE4, *(u32*)(gHeapN->MainRAM + ((R[0] + 0xE4) & 0xFFFFFF)), gHeapN->ARM9Read32(R[0] + 0xE4)); }); melonDS::TraceOracle::SetPcCallback(0x0200ad38, [](u32* R, u32) { static u32 pv_ = 1; if (gFrameI >= 284 && gFrameI <= 286) { u32 v_ = *(u32*)(gHeapN->MainRAM + 0x400b68); if (v_ != pv_) { fprintf(stderr, "WATCH f%d task %08x fn %08x val %08x\n", gFrameI, R[0], *(u32*)(gHeapN->MainRAM + ((R[0] + 0xC) & 0xFFFFFF)), v_); pv_ = v_; } } }); melonDS::TraceOracle::SetPcCallback(JA(0x02082ac8), [](u32* R, u32) { srWatchChk("anmalloc", 0); if (gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "ANMALLOC f%d anm %08x mdl %08x\n", gFrameI, R[1], R[2]); }); melonDS::TraceOracle::SetPcCallback(JA(0x02082838), [](u32* R, u32) { if (gFrameI >= 280) fprintf(stderr, "ANMFREE-B f%d ro %08x ptr %08x lr? %08x\n", gFrameI, R[7], R[1], R[14]); }); melonDS::TraceOracle::SetPcCallback(JA(0x020cdb10), [](u32* R, u32) { if (gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "FREECALL f%d r0 %08x r1 %08x caller %08x\n", gFrameI, R[0], R[1], R[14]); }); melonDS::TraceOracle::SetPcCallback(JA(0x020cd084), [](u32* R, u32) { srWatchChk("free", R[14]); if ((R[0] >> 20) == 0x024 && gFrameI >= (getenv("SR_FREEFROM") ? atoi(getenv("SR_FREEFROM")) : 7700)) fprintf(stderr, "FREE f%d ptr %08x lr %08x sig %04x\n", gFrameI, R[1], R[14], *(u16*)(gHeapN->MainRAM + ((R[1] - 0x10) & 0xFFFFFF))); if ((R[0] >> 20) == 0x024 && (R[1] < 0x02400010 || R[1] >= 0x02500000)) fprintf(stderr, "BADFREE f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); } }
               srWatchChk("frame", 0);
               if (getenv("SR_HEAPCHK")) { static int bad_ = 0; u32 n_ = (u32)rdS(0x02400024 + 4); int k_ = 0; bool ok_ = true; while (n_ && k_ < 4000) { if (!inRam9(n_)) { ok_ = false; break; } n_ = (u32)rdS(n_ + 8); k_++; }   // debug (m206): object heap free list
                   if ((k_ >= 4000 || !ok_) && bad_ < 5) { bad_++; fprintf(stderr, "HEAPBAD f%d steps %d ptr %08x super %d P %08x\n", i, k_, n_, (int)sraSuper, P); } else if (i % 300 == 0) fprintf(stderr, "HEAPOK f%d free blocks %d\n", i, k_); }
@@ -1450,12 +1466,12 @@ int main(int argc, char** argv)
               gSuperFlag = sraSuper; { static const bool oldIdle_ = getenv("SR_SUPER_TIMERIDLE") != nullptr; srSuperTick(nds, i, 0, sraSuper && pOK && ((oldIdle_ ? gTimerIdle < 8 : !gPause) || getenv("SR_SUPER_KEEPPAUSE")), pOK ? P + 0x21C : 0u); }   /* m285 (user: Super model flickering to the stock one in bosses): boss fights stop the level timer at hits / phases, and the m206 test (timer idle >= 8 frames) swapped the stock model in each time; now only a Start pause (gPause; quit from the pause menu) does. SR_SUPER_TIMERIDLE=1: old */   /* m206: the stock model while the level timer stands (pause, quit fade, act end; a quit from the pause menu tore the stage down with the Super model in the render object: heap corrupted, black-screen freeze on the next load) */   // m174: Super Sonic / Burning Blaze models (see srSuperTick)
               if (const char* pk_ = getenv("SR_PEEK")) { const u32 a_ = (u32)strtoul(pk_, nullptr, 16); fprintf(stderr, "PEEK f%d after tick %08x\n", i, *(u32*)(nds.MainRAM + mo9(a_))); }
               if (getenv("SR_SRA_SHLOG") && i % 30 == 0) { fprintf(stderr, "SHLOG f%d sup %d P %08x 5d8 %08x:", i, (int)sraSuper, P, pOK ? (u32)rdS(P + 0x20 + 0x5D8) : 0u); const u32 top_ = 0x02400000 + melonDS::ExtMainRAM;
-                  for (u32 a_ = 0x02080000; a_ + 0x100 < top_; a_ += 4) { if (a_ >= 0x023FF000 && a_ < 0x02400000) continue; u32 v_ = (u32)rdS(a_ + 0xF4); if (v_ == 0x020311D4u || v_ == 0x02030EECu) { fprintf(stderr, " %08x:%08x", a_, v_); for (u32 k_ = 0; k_ < 0x40; k_ += 4) fprintf(stderr, "%s%08x", k_ ? "," : " [", (u32)rdS(a_ + k_)); fprintf(stderr, "]"); } }
+                  for (u32 a_ = JA(0x02080000); a_ + 0x100 < top_; a_ += 4) { if (a_ >= 0x023FF000 && a_ < 0x02400000) continue; u32 v_ = (u32)rdS(a_ + 0xF4); if (v_ == 0x020311D4u || v_ == 0x02030EECu) { fprintf(stderr, " %08x:%08x", a_, v_); for (u32 k_ = 0; k_ < 0x40; k_ += 4) fprintf(stderr, "%s%08x", k_ ? "," : " [", (u32)rdS(a_ + k_)); fprintf(stderr, "]"); } }
                   fprintf(stderr, "\n"); }   // debug (m168): shield effect objects (state routine +0xF4)
               if (const char* tq = getenv("SR_SRA_OR32"); tq && pOK) { const char* p_ = tq; while (*p_) { unsigned o_, m_; if (sscanf(p_, "%x:%x", &o_, &m_) == 2) *(u32*)(nds.MainRAM + (P + o_ - 0x02000000)) |= m_; const char* c_ = strchr(p_, ','); if (!c_) break; p_ = c_ + 1; } }   // debug: OR bits into player u32 fields
               if (const char* tp = getenv("SR_SRA_HOLD16"); tp && pOK) { unsigned o_, v_; if (sscanf(tp, "%x:%u", &o_, &v_) == 2) *(u16*)(nds.MainRAM + (P + o_ - 0x02000000)) = (u16)v_; }   // debug: hold a player u16 field
-              if ((cheats & 16) && nds.MainRAM[0x02134CE3 - 0x02000000] != 0xFE) nds.MainRAM[0x02134CE3 - 0x02000000] |= 0xFE;   // Addendum 83: Unlock Emeralds: Chaos Emeralds = bits 1-7 of the save mirror byte 0x02134CE3 (Items > Emeralds); Sol Emeralds not mapped yet
-              static int keepL = -1; if ((cheats & 4) && getenv("SR_SRA_LIVES32")) { if (pOK) { s32& L = *(s32*)(nds.MainRAM + (0x021338E0 - 0x02000000)); if (keepL >= 0 && L < keepL && L >= 0) L = keepL; keepL = L; } else keepL = -1; } else if (cheats & 4) { u8& L = nds.MainRAM[0x021338E0 - 0x02000000]; /* m271: low byte, and held through the death (pOK is off while the player respawns, which used to reset the hold) */ if (keepL >= 0 && L < keepL) L = (u8)keepL; if (L <= 99) keepL = L; } else keepL = -1; }
+              if ((cheats & 16) && nds.MainRAM[JA(0x02134CE3) - 0x02000000] != 0xFE) nds.MainRAM[JA(0x02134CE3) - 0x02000000] |= 0xFE;   // Addendum 83: Unlock Emeralds: Chaos Emeralds = bits 1-7 of the save mirror byte 0x02134CE3 (Items > Emeralds); Sol Emeralds not mapped yet
+              static int keepL = -1; if ((cheats & 4) && getenv("SR_SRA_LIVES32")) { if (pOK) { s32& L = *(s32*)(nds.MainRAM + (JA(0x021338E0) - 0x02000000)); if (keepL >= 0 && L < keepL && L >= 0) L = keepL; keepL = L; } else keepL = -1; } else if (cheats & 4) { u8& L = nds.MainRAM[JA(0x021338E0) - 0x02000000]; /* m271: low byte, and held through the death (pOK is off while the player respawns, which used to reset the hold) */ if (keepL >= 0 && L < keepL) L = (u8)keepL; if (L <= 99) keepL = L; } else keepL = -1; }
             vx = vy = sraOFF;                                                   // the Rush view code below must not run
         }
         { // Addendum 121: SR_HEAP_GROW=bytes: larger object heap at boot, taken from the general heap after it (Rush Adventure: memory-init size argument
@@ -1466,30 +1482,30 @@ int main(int argc, char** argv)
               static const u32 ext_ = getenv("SR_SRA_EXTHEAP") ? (u32)strtoul(getenv("SR_SRA_EXTHEAP"), nullptr, 0) & ~0xFFFu : 0x100000u;
               if (isSRA && ext_ && ext_ <= 0x3F0000) {   // Addendum 122: Rush Adventure's object heap moves to 1 MB of extra ARM9 main RAM at 0x02400000 (melonDS ExtMainRAM; a PC
                   melonDS::ExtMainRAM = ext_ + (getenv("SR_P2") ? 0x10000u : 0u) + SR_SUPER_AREA;   /* m174 / m176: + 192 KB at the top: Super models */ if (getenv("SR_P2")) gP2OvBase = 0x02400000 + ext_;   // m141: + 64 KB after the heap: overflow sprite slots (single-emulator worker)              // port has no 4 MB limit): its 0x1c000-byte arena block becomes 0 bytes (r2 at 0x0206fa4c), and the block bounds the
-                  melonDS::TraceOracle::SetHookDeltaAtCond(0x0206fa4c, 0x1002, 0, 0x1c000);   // heap is built from (0x0213d6a8 +0x2c start, +4 end) are set to the extra RAM
-                  melonDS::TraceOracle::AddPokeAtPC(0x0207b244, 0x0213d6a8 + 0x2c, 0x0218d860, 0x02400000);   // right after the arena call (0x0207b240). The general heap keeps its
-                  melonDS::TraceOracle::AddPokeAtPC(0x0207b30c, 0x0213d6a8 + 0x04, 0x0218d860, 0x02400000 + ext_);   /* (+4 is rewritten at 0x0207b254: set just before the heap is built, 0x0207b30c -> 0x0207b324) */   // size; the 112 KB stay free in the main arena.
-                  if (getenv("SR_HEAPINITLOG")) { gHeapN = &nds; melonDS::TraceOracle::SetPcCallback(0x0207b244, [](u32* R, u32) { fprintf(stderr, "HEAPINIT a f%d r0 %08x r1 %08x [2c] %08x [04] %08x\n", gFrameI, R[0], R[1], *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 0x2c), *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 4)); });
-                      melonDS::TraceOracle::SetPcCallback(0x0207b30c, [](u32* R, u32) { fprintf(stderr, "HEAPINIT b f%d r0 %08x r1 %08x [2c] %08x [04] %08x\n", gFrameI, R[0], R[1], *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 0x2c), *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 4)); }); }   // debug (m206)
+                  melonDS::TraceOracle::SetHookDeltaAtCond(JA(0x0206fa4c), 0x1002, 0, 0x1c000);   // heap is built from (0x0213d6a8 +0x2c start, +4 end) are set to the extra RAM
+                  melonDS::TraceOracle::AddPokeAtPC(JA(0x0207b244), JA(0x0213d6a8) + 0x2c, JA(0x0218d860), 0x02400000);   // right after the arena call (0x0207b240). The general heap keeps its
+                  melonDS::TraceOracle::AddPokeAtPC(JA(0x0207b30c), JA(0x0213d6a8) + 0x04, JA(0x0218d860), 0x02400000 + ext_);   /* (+4 is rewritten at 0x0207b254: set just before the heap is built, 0x0207b30c -> 0x0207b324) */   // size; the 112 KB stay free in the main arena.
+                  if (getenv("SR_HEAPINITLOG")) { gHeapN = &nds; melonDS::TraceOracle::SetPcCallback(JA(0x0207b244), [](u32* R, u32) { fprintf(stderr, "HEAPINIT a f%d r0 %08x r1 %08x [2c] %08x [04] %08x\n", gFrameI, R[0], R[1], *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 0x2c), *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 4)); });
+                      melonDS::TraceOracle::SetPcCallback(JA(0x0207b30c), [](u32* R, u32) { fprintf(stderr, "HEAPINIT b f%d r0 %08x r1 %08x [2c] %08x [04] %08x\n", gFrameI, R[0], R[1], *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 0x2c), *(u32*)(gHeapN->MainRAM + 0x13d6a8 + 4)); }); }   // debug (m206)
                   fprintf(stderr, "object heap: %u bytes at 0x02400000 (extended RAM)\n", ext_); }
-              else if (isSRA) melonDS::TraceOracle::SetHookDeltaAtCond(0x0206fa4c, 0x1002, (s32)(0x1c000 + grow_), 0x1c000);
-      if (isColors && getenv("SR_KILLLOG")) { static bool kl_ = false; if (!kl_) { kl_ = true; melonDS::TraceOracle::SetPcCallback(0x02144cb0, [](u32* R, u32) { fprintf(stderr, "KILL f%d obj %08x\n", gFrameI, R[0]); }); melonDS::TraceOracle::SetPcCallback(0x02140b34, [](u32* R, u32) { static int n_ = 0, x_ = 0, h_ = 0; n_++; if ((R[0] >> 20) == 0x024 || (R[1] >> 20) == 0x024) x_++; if (n_ % 20000 == 0) fprintf(stderr, "PAIR n %d ext %d r0 %08x r1 %08x\n", n_, x_, R[0], R[1]); }); } }   // debug (m201): Colors enemy kill callback
+              else if (isSRA) melonDS::TraceOracle::SetHookDeltaAtCond(JA(0x0206fa4c), 0x1002, (s32)(0x1c000 + grow_), 0x1c000);
+      if (isColors && getenv("SR_KILLLOG")) { static bool kl_ = false; if (!kl_) { kl_ = true; melonDS::TraceOracle::SetPcCallback(JA(0x02144cb0), [](u32* R, u32) { fprintf(stderr, "KILL f%d obj %08x\n", gFrameI, R[0]); }); melonDS::TraceOracle::SetPcCallback(JA(0x02140b34), [](u32* R, u32) { static int n_ = 0, x_ = 0, h_ = 0; n_++; if ((R[0] >> 20) == 0x024 || (R[1] >> 20) == 0x024) x_++; if (n_ % 20000 == 0) fprintf(stderr, "PAIR n %d ext %d r0 %08x r1 %08x\n", n_, x_, R[0], R[1]); }); } }   // debug (m201): Colors enemy kill callback
               if (isColors && getenv("SR_P2") && !melonDS::ExtMainRAM) { melonDS::ExtMainRAM = 0x10000; gP2OvBase = 0x02400000; }
               if (isColors && !getenv("SR_COL_NOEXTHEAP")) {   /* m203: ON; Super Sonic stopped destroying enemies with it (user): the pair-check hook (TraceOracle SetPcMod / AddPokeAtPC) masked addresses to 4 MB, so the player object in extended RAM got its boxes written in the wrong place - fixed (MOff). m201: was ON (Planet Wisp 1: 2500 frames pixel-identical with / without it; Sweet Mountain / Aquarium Park: same play, the objects the guard held back now spawn); m192: was OFF - an A/B in Planet Wisp 1 left an Egg Pawn standing that the plain build destroyed (same player path): objects in extended RAM may not collide in Colors; to be checked */   // m191 (user: lift DS limits in all three games): Colors' object heap (128 KB from the main arena, made at
                   // 0x02052EB4 from region table 0x02120F90 +0x2C .. +4; its guard fired at < 48 KB free in Planet Wisp) moves to 1 MB of extra RAM after
                   // the overflow sprite slots: the creation's start / end registers are set at 0x02052EC4 (the table is left as it is).
                   if (!melonDS::ExtMainRAM) melonDS::ExtMainRAM = 0x10000; gColHeapAt = 0x02400000u + melonDS::ExtMainRAM; melonDS::ExtMainRAM += 0x100000;
-                  melonDS::TraceOracle::SetPcCallback(0x02052ec4, colHeapCreate); fprintf(stderr, "object heap: 1048576 bytes at %08x (extended RAM)\n", gColHeapAt); }
+                  melonDS::TraceOracle::SetPcCallback(JA(0x02052ec4), colHeapCreate); fprintf(stderr, "object heap: 1048576 bytes at %08x (extended RAM)\n", gColHeapAt); }
               if (!isSRA && !isColors && !getenv("SR_R1_NOPOOL")) { gR1PoolAt = 0x02400000u + melonDS::ExtMainRAM; melonDS::ExtMainRAM += SR_R1_POOL; fprintf(stderr, "Rush 1 spare heap block: %u bytes at %08x (extended RAM)\n", SR_R1_POOL, gR1PoolAt); }   // m246 (Addendum 259)
               if (!isSRA) melonDS::ExtMainRAM += SR_SUPER_AREA;   // m176: Rush / Colors: 192 KB of extended RAM at the top for the Super models (savestates hold the whole 16 MB buffer: unchanged)   // m141: Colors single-emulator worker: 64 KB of extra RAM for overflow sprite slots
-              if (isColors && getenv("SR_COL_HEAP_GROW")) { melonDS::TraceOracle::AddPokeAtPC(0x02052eb4, 0x02120f90, 0x021baf40, 0x021baf40 + grow_); melonDS::TraceOracle::AddPokeAtPC(0x02052eb4, 0x02120f94, 0x021baf40, 0x021baf40 + grow_); }
+              if (isColors && getenv("SR_COL_HEAP_GROW")) { melonDS::TraceOracle::AddPokeAtPC(JA(0x02052eb4), JA(0x02120f90), 0x021baf40, 0x021baf40 + grow_); melonDS::TraceOracle::AddPokeAtPC(JA(0x02052eb4), JA(0x02120f94), 0x021baf40, 0x021baf40 + grow_); }
               fprintf(stderr, "heap grow: object heap +%u bytes\n", grow_); } }
         if (gR1PoolAt && !isSRA && !isColors) {   // m246 (Addendum 259): Rush 1 object heap (expanded heap at 0x020AFF00, free blocks 0x020AFF38..0x0224FF00) gets one more free block in extended RAM.
             // After a boss the game loads the next scene's NARC (up to ~620 KB decompressed) into a contiguous block; the heap (1.7 MB) holds the character's resident
             // 0x4EE20 NARC plus small blocks in the middle, so no free block is large enough: the allocator then falls back to the main arena low mark
             // (0x0236ACA0), the decompression runs past 0x023E0000 and the game dies in a data abort (black screen, "boss cut-scene freeze", Blaze Super form).
             auto rdh_ = [&](u32 a) -> u32 { return *(u32*)(nds.MainRAM + (mo9(a) & ~3u)); }; auto wrh_ = [&](u32 a, u32 v) { *(u32*)(nds.MainRAM + (mo9(a) & ~3u)) = v; };
-            const u32 H_ = 0x020AFF00u;
+            const u32 H_ = JA(0x020AFF00u);
             if (getenv("SR_DBG259") && i % 100 == 0) { u32 t_ = rdh_(H_ + 0x28); fprintf(stderr, "R1POOLDBG f%d sig %08x end %08x tail %08x: %08x %08x %08x %08x\n", i, rdh_(H_), rdh_(H_ + 0x1C), t_, rdh_(t_), rdh_(t_ + 4), rdh_(t_ + 8), rdh_(t_ + 12)); }
             if (rdh_(H_) == 0x45585048u && rdh_(H_ + 0x1C) == 0x0224FF00u) {
                 bool ext_ = false; u32 tail_ = rdh_(H_ + 0x28), n_;
@@ -1500,16 +1516,16 @@ int main(int argc, char** argv)
                     const u32 E_ = gR1PoolAt; wrh_(E_, 0x4652u); wrh_(E_ + 4, SR_R1_POOL - 0x10u); wrh_(E_ + 8, tail_); wrh_(E_ + 0xC, 0u); wrh_(tail_ + 0xC, E_); wrh_(H_ + 0x28, E_);
                     static int nl_ = 0; if (nl_++ < 5) fprintf(stderr, "R1POOL f%d heap free list +%08x (%u bytes), tail was %08x\n", i, E_, SR_R1_POOL - 0x10u, tail_); } } }
         if (isSRA && getenv("SR_SPAWNLOG")) { static bool d_ = false; if (!d_) { d_ = true; gHeapN = &nds;   // debug (m249): every Rush Adventure object spawn (type, x, y)
-            melonDS::TraceOracle::SetPcCallback(0x020387b8, [](u32* R, u32) { u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[0] + 2) & 0x3FFFFE)); u16 f_ = *(u16*)(gHeapN->MainRAM + ((R[0] + 4) & 0x3FFFFE));
+            melonDS::TraceOracle::SetPcCallback(JA(0x020387b8), [](u32* R, u32) { u16 t_ = *(u16*)(gHeapN->MainRAM + ((R[0] + 2) & 0x3FFFFE)); u16 f_ = *(u16*)(gHeapN->MainRAM + ((R[0] + 4) & 0x3FFFFE));
                 fprintf(stderr, "SPAWN f%d type %u x %d y %d fl %04x fn %08x ent %08x\n", gFrameI, t_, (s32)R[1] >> 12, (s32)R[2] >> 12, f_, R[5], R[0]); }); } }
         if (const char* pl_ = getenv("SR_PCLOG")) { static bool d_ = false; if (!d_) { d_ = true; const char* q_ = pl_; while (*q_) { u32 a_ = (u32)strtoul(q_, nullptr, 16); if (a_) melonDS::TraceOracle::SetPcCallback(a_, [](u32* R, u32 pc) { fprintf(stderr, "PCLOG f%d %08x r0 %08x r1 %08x r2 %08x lr %08x\n", gFrameI, pc, R[0], R[1], R[2], R[14]); }); const char* c_ = strchr(q_, ','); if (!c_) break; q_ = c_ + 1; } } }   // debug (m251): log when the ARM9 reaches these PCs
         if (getenv("SR_DBG259")) { static bool d_ = false; if (!d_) { d_ = true; gHeapN = &nds;   // debug (m246): post-boss freeze
             melonDS::TraceOracle::SetPcCallback(0x02008648, [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "LZ77 f%d src %08x dst %08x lr %08x hdr %08x\n", gFrameI, R[0], R[1], R[14], *(u32*)(gHeapN->MainRAM + (R[0] & 0x3FFFFC))); });
-            melonDS::TraceOracle::SetPcCallback(0x020cd084, [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "FREE f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); });
+            melonDS::TraceOracle::SetPcCallback(JA(0x020cd084), [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "FREE f%d heap %08x ptr %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); });
             melonDS::TraceOracle::SetPcCallback(0x02034a40, [](u32* R, u32) { if (gFrameI > 600) { auto w_ = [](u32 a) { return *(u32*)(gHeapN->MainRAM + (a & 0x3FFFFC)); }; fprintf(stderr, "ALLOC f%d heap %08x size %08x align %08x lr %08x | start %08x end %08x freehd %08x\n", gFrameI, R[0], R[1], R[2], R[14], w_(R[0] + 0x18), w_(R[0] + 0x1c), w_(R[0] + 0x24)); } });
-            melonDS::TraceOracle::SetPcCallback(0x0204e974, [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "ALLOCRET f%d r0 %08x\n", gFrameI, R[0]); });
+            melonDS::TraceOracle::SetPcCallback(JA(0x0204e974), [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "ALLOCRET f%d r0 %08x\n", gFrameI, R[0]); });
             for (u32 pa_ : {0x02020c1cu, 0x02020ce4u, 0x02020e78u}) melonDS::TraceOracle::SetPcCallback(pa_, [](u32* R, u32 pc) { if (gFrameI > 600 && gFrameI < 830) fprintf(stderr, "CAND %08x f%d r0 %08x r1 %08x r2 %08x lr %08x\n", pc, gFrameI, R[0], R[1], R[2], R[14]); });
-            melonDS::TraceOracle::SetPcCallback(0x020cdb10, [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "FREECALL f%d r0 %08x r1 %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); } }
+            melonDS::TraceOracle::SetPcCallback(JA(0x020cdb10), [](u32* R, u32) { if (gFrameI > 600) fprintf(stderr, "FREECALL f%d r0 %08x r1 %08x lr %08x\n", gFrameI, R[0], R[1], R[14]); }); } }
         if (getenv("SR_PUDBG") && (i == 3 || i == 600)) { for (int r_ = 0; r_ < 8; r_++) fprintf(stderr, "PU f%d region %d %08x\n", i, r_, nds.ARM9.PU_Region[r_]); fprintf(stderr, "PU map 02400000 %x 027ff000 %x 02000000 %x\n", nds.ARM9.PU_Map[0x02400], nds.ARM9.PU_Map[0x027ff], nds.ARM9.PU_Map[0x02000]); }
         melonDS::SeamNoEdge = !getenv("SR_SEAM_EDGES");   // Addendum 122: the 3D screen edges are seams between workers (Super Sonic's line at the view centre)
         if (getenv("SR_BMOBJLOG") && i % 60 == 0) { fprintf(stderr, "BMOBJ f%d px %u\n", i, melonDS::TraceOracle::BitmapObjPx); melonDS::TraceOracle::BitmapObjPx = 0; }
@@ -1528,13 +1544,13 @@ int main(int argc, char** argv)
             // scene loads the target stage's overlay; restored afterwards.
             static u8 colOvTab_[0x38 * 0x22]; bool colOvSaved_ = false; static const bool colOvOff_ = getenv("SR_COL_NOOVLFIX") != nullptr;
             auto colTagOf_ = [&](u32 si, char* out) { memset(out, 0, 8); auto rd_ = [&](u32 a) -> u32 { return *(u32*)(nds.MainRAM + (mo9(a) & ~3u)); };
-                u32 Ls = rd_(0x020F53BC + 8 * si), n = rd_(0x020F53C0 + 8 * si); if (si >= 64 || Ls < 0x02000000 || Ls >= 0x02400000 || n >= 40) return;
+                u32 Ls = rd_(JA(0x020F53BC) + 8 * si), n = rd_(JA(0x020F53C0) + 8 * si); if (si >= 64 || Ls < 0x02000000 || Ls >= 0x02400000 || n >= 40) return;
                 for (u32 k = 0; k < n; k++) { u32 np = rd_(Ls + 16 * k); if (np < 0x02000000 || np >= 0x02400000) continue; const char* nm = (const char*)nds.MainRAM + (np - 0x02000000);
                     if (!strncmp(nm, "/narc/", 6)) { const char* u = strstr(nm, "_map.narc"); if (u && u - nm - 6 > 0 && u - nm - 6 <= 7) { memcpy(out, nm + 6, u - nm - 6); return; } } } };
             auto colPatch_ = [&]() { if (colOvOff_) return; char tg_[8]; colTagOf_(st_, tg_);
                 if (tg_[0] != 'z' && strncmp(tg_, "exboss", 6)) return;   // missions: unchanged
                 const bool boss_ = strstr(tg_, "boss") != nullptr; int zone_ = tg_[0] == 'z' ? (tg_[1] == 't' ? std::max(1, tg_[2] - '0' - 1) : tg_[1] - '0') : 8; if (zone_ < 1 || zone_ > 8) return;   // tutorials ztN: overlay max(2, N) = zone max(1, N - 1)'s act scene (measured; Addendum 120: zt7 crashed with the map on another zone)
-                const int ov_ = boss_ ? 8 + zone_ : (zone_ > 6 ? 6 : zone_) + 1; const u32 T_ = 0x020F6368;
+                const int ov_ = boss_ ? 8 + zone_ : (zone_ > 6 ? 6 : zone_) + 1; const u32 T_ = JA(0x020F6368);
                 if (*(s32*)(nds.MainRAM + (T_ + 0x38 * 3 + 0x28 - 0x02000000)) != 0 || *(s32*)(nds.MainRAM + (T_ + 0x38 * 3 + 0x2C - 0x02000000)) != 1) return;   // table not there (yet)
                 const u32 src_ = boss_ ? (tg_[0] == 'z' ? 0x1c + zone_ : 0x24) : 2 + (zone_ > 6 ? 6 : zone_);   // the target's own zone-load scene
                 static u8 desc_[0x38]; memcpy(desc_, nds.MainRAM + (T_ + 0x38 * src_ - 0x02000000), 0x38);
@@ -1544,19 +1560,19 @@ int main(int argc, char** argv)
             if (real_) for (int j = 0; j < 2280; j++) {   // title -> Play Game -> world map -> act card -> stage: Start / A alternately every 60 frames
                 u32 m = 0xFFF;
                 if (j >= 1200 && j < 2220 && (j - 1200) % 60 < 6) m &= ~(1u << (((j - 1200) / 60) % 2 ? 0 : 3));
-                if (j >= 1600) *(u16*)(nds.MainRAM + (0x02120750 - 0x02000000)) = (u16)st_;
+                if (j >= 1600) *(u16*)(nds.MainRAM + (JA(0x02120750) - 0x02000000)) = (u16)st_;
                 nds.SetKeyMask(m); colPatch_(); jitSync_(nds); nds.RunFrame(); }
-            if (real_) for (int j = 0; j < 3600 && *(u32*)(nds.MainRAM + (0x0212089C - 0x02000000)) == 0; j++) {   /* until the level timer runs (stages and boss arenas) */   // a cutscene before the stage (Terminal Velocity with a cleared save): Start skips
-                *(u16*)(nds.MainRAM + (0x02120750 - 0x02000000)) = (u16)st_;
+            if (real_) for (int j = 0; j < 3600 && *(u32*)(nds.MainRAM + (JA(0x0212089C) - 0x02000000)) == 0; j++) {   /* until the level timer runs (stages and boss arenas) */   // a cutscene before the stage (Terminal Velocity with a cleared save): Start skips
+                *(u16*)(nds.MainRAM + (JA(0x02120750) - 0x02000000)) = (u16)st_;
                 nds.SetKeyMask(j % 60 < 6 ? (0xFFF & ~8u) : 0xFFF); colPatch_(); jitSync_(nds); nds.RunFrame(); }
             else for (int j = 0; j < 2160; j++) {
                 u32 m = 0xFFF;
                 if (j >= 1200 && j < 1850 && (j - 1200) % 40 < 6) m &= ~(1u << (((j - 1200) / 40) % 2 ? 0 : 3));   // Start / A alternately
                 if (j >= 1960 && j < 1966) m &= ~(1u << 4);                                                       // Right ("No" to the tutorial)
                 if ((j >= 1976 && j < 1982) || (j >= 2100 && j < 2106)) m &= ~1u;                                  // A
-                if (j >= 1900) *(u16*)(nds.MainRAM + (0x02120750 - 0x02000000)) = (u16)st_;
+                if (j >= 1900) *(u16*)(nds.MainRAM + (JA(0x02120750) - 0x02000000)) = (u16)st_;
                 nds.SetKeyMask(m); colPatch_(); jitSync_(nds); nds.RunFrame(); }
-            if (colOvSaved_) memcpy(nds.MainRAM + (0x020F6368 + 0x38 * 3 - 0x02000000), colOvTab_, 0x38 * 0x22);
+            if (colOvSaved_) memcpy(nds.MainRAM + (JA(0x020F6368) + 0x38 * 3 - 0x02000000), colOvTab_, 0x38 * 0x22);
             fprintf(stderr, "Colors level select: stage %u%s\n", st_, colOvSaved_ ? " (zone overlay pinned)" : ""); cheats &= ~(0xFFFu << 16);
         }
         if (isColors) {   // Addendum 90: Sonic Colors DS. Stage index u16 0x02120124 -> load list table 0x020F53BC (8 bytes: list, count; 16-byte entries, name first);
@@ -1564,16 +1580,20 @@ int main(int argc, char** argv)
             // sprite projector 0x02142724 (loop r8 = engine): r2 = camera X at 0x02142740, r0 = camera Y at 0x02142744: we SET them to the view there
             // (the block is also read by game logic: visibility test 0x02143FEC; never change it). 3D (engine A only): screen-space shift, as SRA.
             auto rdC = [&](u32 a) -> s32 { return *(s32*)(nds.MainRAM + (mo9(a) & ~3u)); };   /* m191: extended RAM too */
-            { u32 si = *(u16*)(nds.MainRAM + (0x02120124 - 0x02000000)); memset(colTag, 0, 8);
-              u32 L = si < 64 ? (u32)rdC(0x020F53BC + 8 * si) : 0, n = si < 64 ? (u32)rdC(0x020F53C0 + 8 * si) : 0;
+            { u32 si = *(u16*)(nds.MainRAM + (JA(0x02120124) - 0x02000000)); memset(colTag, 0, 8);
+              u32 L = si < 64 ? (u32)rdC(JA(0x020F53BC) + 8 * si) : 0, n = si < 64 ? (u32)rdC(JA(0x020F53C0) + 8 * si) : 0;
               if (L >= 0x02000000 && L < 0x02400000 && n < 40) for (u32 k = 0; k < n; k++) { u32 np = (u32)rdC(L + 16 * k); if (np < 0x02000000 || np >= 0x02400000) continue;
                   const char* nm = (const char*)nds.MainRAM + (np - 0x02000000); if (!strncmp(nm, "/narc/", 6)) { const char* u = strstr(nm, "_map.narc"); if (u && u - nm - 6 > 0 && u - nm - 6 <= 7) { memcpy(colTag, nm + 6, u - nm - 6); break; } } } }
+            { static bool pr_ = false; if (!pr_ && *(u32*)(nds.MainRAM + (0x020127EC - 0x02000000)) != 0) { pr_ = true; if (*(u32*)(nds.MainRAM + (0x020127EC - 0x02000000)) == 0x1C54) { gColPa = 340; fprintf(stderr, "Colors: zoom-out patched ROM (not supported: use the original game)\n"); } } melonDS::TraceOracle::ArtWW = gColPa; }   // m316: one stage scale for stages, arenas and menus, from the ROM itself (0x020127EC: 0x1555 original, 0x1C54 patch)
+            { static const int fp_ = getenv("SR_COL_PA") ? atoi(getenv("SR_COL_PA")) : 0; const auto& GA_ = nds.GPU.GPU2D_A; s32 np_ = fp_;
+              if (!fp_ && colStageTag(colTag) && (GA_.DispCnt & 7) == 5 && (GA_.DispCnt & 0xC00)) np_ = GA_.BGRotA[(GA_.DispCnt & 0x400) ? 0 : 1];
+              if ((np_ == 340 || np_ == 256) && np_ != gColPa) { gColPa = np_; fprintf(stderr, "Colors stage scale: pa %d (%s)\n", gColPa, np_ == 256 ? "original game, 1:1" : "zoom-out patch, 340 px in 256"); } }
             static const s32 Dp = getenv("SR_CLIPX") ? atoi(getenv("SR_CLIPX")) : 0; static const int aH = getenv("SR_A_HALF") ? atoi(getenv("SR_A_HALF")) : 0;
-            static const s32 cOFF = (s32)0x80000000; const u32 CB = 0x02163EC4;
+            static const s32 cOFF = (s32)0x80000000; const u32 CB = JA(0x02163EC4);
             bool camOK = rdC(CB) == 0x1000;   // zoom field 1.0: the block is live
             bool on = vx != cOFF && vy != cOFF && colStageTag(colTag) && camOK && (nds.GPU.GPU2D_A.DispCnt & 7) == 5; colView = on; colBossNow = !on && getenv("SR_COL_BOSSWIDE") && strstr(std::string(colTag, strnlen(colTag, 8)).c_str(), "boss") && (nds.GPU.GPU2D_A.DispCnt & 0x8) == 0x8;   // Addendum 108 (test): Colors boss arena, 3D on
             { static const int wbw_ = getenv("SR_WIDEBOSS_W") ? atoi(getenv("SR_WIDEBOSS_W")) : 684;   // m308: 'Widescreen bosses' (F2, cheat bit 128): the arena screens at 16:9 stacked width
-              melonDS::TraceOracle::ArtWBoss = ((cheats & 128) && strstr(std::string(colTag, strnlen(colTag, 8)).c_str(), "boss")) ? wbw_ : 340; }
+              melonDS::TraceOracle::ArtWBoss = ((cheats & 128) && strstr(std::string(colTag, strnlen(colTag, 8)).c_str(), "boss")) ? wbw_ : gColPa; }
             { static const bool mp_ = getenv("SR_COL_MENU_UNSQ") != nullptr;   /* m310: test switch only (menus stay the DS screens: user) */ melonDS::TraceOracle::ArtPlainReq = mp_ && !on; melonDS::TraceOracle::ArtBossTag = strstr(std::string(colTag, strnlen(colTag, 8)).c_str(), "boss") != nullptr; }   // (boss arenas keep m307's art layout)   // m310: outside the stage view (menus, results, cut-scenes, title): plain sprites stay at their DS place in the art pass
             s32 yA = vy + 192 * aH, yB = vy + 192 * (1 - aH);
             using namespace melonDS::TraceOracle;
@@ -1582,41 +1602,43 @@ int main(int argc, char** argv)
             // Addendum 118: the hooked PCs 0x02142740/44 and 0x02143F40 lie in overlay memory: outside the stage overlay other code (or data) sits
             // there, and a register hook firing in foreign code corrupts it (user freezes: data abort at a stage start, BG distorted, music on).
             // Hooks only while the expected instructions are in place.
-            const bool sprCode_ = rdC(0x02142740) == (s32)0x01a06642 && rdC(0x02142744) == (s32)0x01a07640 && rdC(0x02142724) == (s32)0xe5950028 && rdC(0x02142738) == (s32)0x0590202c && rdC(0x0214273C) == (s32)0x05900030;
-            const bool visCode_ = rdC(0x02143F40) == (s32)0xe92d47f0 && rdC(0x02143F44) == (s32)0xe59f41f0 && rdC(0x02143F48) == (s32)0xe59dc020 && rdC(0x02028D08) == (s32)0xe5903004;
+            const bool sprCode_ = rdC(JA(0x02142740)) == (s32)0x01a06642 && rdC(JA(0x02142744)) == (s32)0x01a07640 && rdC(JA(0x02142724)) == (s32)0xe5950028 && rdC(JA(0x02142738)) == (s32)0x0590202c && rdC(JA(0x0214273C)) == (s32)0x05900030;
+            const bool visCode_ = rdC(JA(0x02143F40)) == (s32)0xe92d47f0 && rdC(JA(0x02143F44)) == (s32)0xe59f41f0 && rdC(JA(0x02143F48)) == (s32)0xe59dc020 && rdC(0x02028D08) == (s32)0xe5903004;
             static const bool ng_ = getenv("SR_COL_NOGUARD") != nullptr;   // test: the old unguarded hooks
             if (!sprCode_ && !ng_) on = false;
-            { static int gl_ = 0; if (colStageTag(colTag) && (!sprCode_ || !visCode_) && gl_ < 20) { gl_++; fprintf(stderr, "COLGUARD f%d tag %.8s spr %d vis %d words %08x %08x\n", i, colTag, (int)sprCode_, (int)visCode_, (u32)rdC(0x02143F40), (u32)rdC(0x02142740)); } }
-            SetHookDeltaAtCond(0x02142740, 0x4202, on && !getenv("SR_COL_NOX") ? vx * 4096 : cOFF, 1); SetHookDeltaAtCond(0x02142744, 0x4200, on && !getenv("SR_COL_NOY") ? yA * 4096 : cOFF, 1);
-            SetHookDeltaAtCond(0x02142740, 0x4202, on && !getenv("SR_COL_NOX") ? vx * 4096 : cOFF, 2); SetHookDeltaAtCond(0x02142744, 0x4200, on && !getenv("SR_COL_NOY") ? yB * 4096 : cOFF, 2);
+            { static int gl_ = 0; if (colStageTag(colTag) && (!sprCode_ || !visCode_) && gl_ < 20) { gl_++; fprintf(stderr, "COLGUARD f%d tag %.8s spr %d vis %d words %08x %08x\n", i, colTag, (int)sprCode_, (int)visCode_, (u32)rdC(JA(0x02143F40)), (u32)rdC(JA(0x02142740))); } }
+            SetHookDeltaAtCond(JA(0x02142740), 0x4202, on && !getenv("SR_COL_NOX") ? vx * 4096 : cOFF, 1); SetHookDeltaAtCond(JA(0x02142744), 0x4200, on && !getenv("SR_COL_NOY") ? yA * 4096 : cOFF, 1);
+            SetHookDeltaAtCond(JA(0x02142740), 0x4202, on && !getenv("SR_COL_NOX") ? vx * 4096 : cOFF, 2); SetHookDeltaAtCond(JA(0x02142744), 0x4200, on && !getenv("SR_COL_NOY") ? yB * 4096 : cOFF, 2);
             { static const bool p2_ = (getenv("SR_P2") && Dp == 0 && aH == 0) || getenv("SR_P2_LOGONLY"); gP2LogOnly = getenv("SR_P2_LOGONLY") != nullptr; static const s32 p2ox_ = getenv("SR_P2_OX") ? atoi(getenv("SR_P2_OX")) : 213;   // Phase 2: one sprite pass for the view (centre cameras)
               if (p2_) { static bool reg_ = false; if (!reg_) { reg_ = true; gP2N = &nds; if (getenv("SR_P2_W")) gP2W = atoi(getenv("SR_P2_W")); if (getenv("SR_P2_H")) gP2H = atoi(getenv("SR_P2_H")); p2Profile("BXS"); }
-                { static bool glh_ = false; if (!glh_ && !getenv("SR_COL_SUPER_GLIDERRINGS")) { glh_ = true; gColN = &nds; melonDS::TraceOracle::SetPcCallback(0x02147558, colGlHit); } }
-                { static bool flh_ = false; if (!flh_) { flh_ = true; gColN = &nds; melonDS::TraceOracle::SetPcCallback(0x021860dc, colFlwMgr); } }   // m253 flower group managers
+                { static bool glh_ = false; if (!glh_ && !getenv("SR_COL_SUPER_GLIDERRINGS")) { glh_ = true; gColN = &nds; melonDS::TraceOracle::SetPcCallback(JA(0x02147558), colGlHit); } }
+                { static bool flh_ = false; if (!flh_) { flh_ = true; gColN = &nds; melonDS::TraceOracle::SetPcCallback(JA(0x021860dc), colFlwMgr); } }   // m253 flower group managers
                 vpFix15(nds);   // m275
                 gP2On = on; gP2XL = p2ox_; { static bool vpc_ = false; if (!vpc_) vpc_ = vpInstall(nds, VPC_COL, true, "Colors"); static bool vgc_ = false; if (!vgc_) vgc_ = vgInstall(nds, VGC_COL); } } }   // m191: Colors virtual palette slots (once its overlay with the allocator is in)
             { // Addendum 95: object range. Spawner 0x02028CF0 walks 3 layout lists (z??_eve, 256 px grid) over the top camera record's rectangle
               // (X - m .. X + 340 + m, Y - m .. Y + 464 + m; m = per-list u16, r2 at 0x02028D08); objects are kept / drawn only while the visibility
               // test 0x02143F40 (both DS screen rects, widened by r2) passes. Widen both by the same amount in every worker (lockstep holds).
               static const int sp_ = getenv("SR_COL_SPAWN") ? atoi(getenv("SR_COL_SPAWN")) : 256,   /* Addendum 119: 320 -> 256 (same engine as Rush Adventure, where a too-wide spawn margin crashed the game; 256 still reaches > 200 px past the wide view) */ vs_ = getenv("SR_COL_VIS") ? atoi(getenv("SR_COL_VIS")) : 320;
-              const bool st0_ = colStageTag(colTag) && (visCode_ || getenv("SR_COL_NOGUARD")), st_ = st0_ && gMemLvl < 1, stv_ = st0_ && gMemLvl < 2;   /* Addendum 120: memory guard */ SetHookDeltaAt(0x02028D08, 2, st_ ? sp_ : 0); gColSpW = st_ ? std::max(sp_, stv_ ? vs_ : 0) : 0;   /* m253: flower managers outlive the widened spawn + visibility ranges */ SetHookDeltaAt(0x02143F40, 2, stv_ ? vs_ : 0); }
+              const bool st0_ = colStageTag(colTag) && (visCode_ || getenv("SR_COL_NOGUARD")), st_ = st0_ && gMemLvl < 1, stv_ = st0_ && gMemLvl < 2;   /* Addendum 120: memory guard */ SetHookDeltaAt(0x02028D08, 2, st_ ? sp_ : 0); gColSpW = st_ ? std::max(sp_, stv_ ? vs_ : 0) : 0;   /* m253: flower managers outlive the widened spawn + visibility ranges */ SetHookDeltaAt(JA(0x02143F40), 2, stv_ ? vs_ : 0); }
             static const int hpm = getenv("SR_COL_HUDPAL") ? atoi(getenv("SR_COL_HUDPAL")) : 3;
             melonDS::TraceOracle::HudAnyPal = true; melonDS::TraceOracle::HudPalMax = colBossNow ? 15 : hpm;   /* arenas: every priority-0 sprite (as SRA) */ melonDS::TraceOracle::HideHudPal = (on || colBossNow) && (Dp != 0 || aH) && !getenv("SR_SHOW_SIDE_HUD");   // HUD = OBJ priority 0, palettes 0-3
             s32 cAx = rdC(CB + 0x2C) >> 12, cAy = rdC(CB + 0x30) >> 12;
             melonDS::BoxTestNoShift = getenv("SR_COL_BOXNOSHIFT") != nullptr;   // debug (Addendum 98): box test on the game camera; did not change the Asteroid Coaster 2 desync
             if (getenv("SR_COL_NO3D")) on = false;
-            const bool colCard_ = rdC(0x021200AC) != 0 && (nds.GPU.GPU2D_A.DispCnt & 0xC00) == 0 && !getenv("SR_COL_CARD3DSHIFT");   /* m214 (user: Sonic in the wrong place for a while after the card): the flag stays set through "GO"; the card itself has BG2/BG3 off */   // m210 (user: the act title card's 3D Sonic winding up never showed): [0x021200AC] is set
-            if (getenv("SR_CARDLOG")) { static int cf_ = 0; fprintf(stderr, "CARD %d %08x %08x %08x %d A%08x B%08x mb%04x %04x\n", cf_++, rdC(0x021200AC), rdC(0x021200A8), rdC(0x021200B0), (int)on, nds.GPU.GPU2D_A.DispCnt, nds.GPU.GPU2D_B.DispCnt, (unsigned)nds.GPU.MasterBrightnessA, (unsigned)nds.GPU.MasterBrightnessB); }
+            const bool colCard_ = rdC(JA(0x021200AC)) != 0 && (nds.GPU.GPU2D_A.DispCnt & 0xC00) == 0 && !getenv("SR_COL_CARD3DSHIFT");   /* m214 (user: Sonic in the wrong place for a while after the card): the flag stays set through "GO"; the card itself has BG2/BG3 off */   // m210 (user: the act title card's 3D Sonic winding up never showed): [0x021200AC] is set
+            if (getenv("SR_CARDLOG")) { static int cf_ = 0; fprintf(stderr, "CARD %d %08x %08x %08x %d A%08x B%08x mb%04x %04x\n", cf_++, rdC(JA(0x021200AC)), rdC(JA(0x021200A8)), rdC(JA(0x021200B0)), (int)on, nds.GPU.GPU2D_A.DispCnt, nds.GPU.GPU2D_B.DispCnt, (unsigned)nds.GPU.MasterBrightnessA, (unsigned)nds.GPU.MasterBrightnessB); }
             // while the "Area / Act / Are you ready" card runs (the stage below already has DISPCNT mode 5, so the 3D view shift was on and moved the
             // card's 3D Sonic out of the DS screen). No 3D shift while it is set.
             { static const bool lcb_ = !getenv("SR_3D_NOLISTCB"); const s32 dy_ = aH ? 0 : (getenv("SR_DBG3DY") ? atoi(getenv("SR_DBG3DY")) : 0);
               if (lcb_) { g3N_ = &nds; g3Mode_ = 2; g3On_ = on && !colCard_; g3vx_ = vx; g3vy_ = yA + dy_; melonDS::ListStart3D = listStart3D_; }
-              else { melonDS::Shift3DX = (on && !colCard_) ? (vx - cAx) * 256 / 340 : 0; melonDS::Shift3DY = (on && !colCard_) ? yA - cAy + dy_ : 0; } }   // screen px: the DS shows 340 world px in 256 (affine BG pa = 340/256)
+              else { melonDS::Shift3DX = (on && !colCard_) ? (vx - cAx) * 256 / gColPa : 0; melonDS::Shift3DY = (on && !colCard_) ? yA - cAy + dy_ : 0; } }   // screen px: the DS shows 340 world px in 256 (affine BG pa = 340/256)
             { // Addendum 96: Colors cheats + Super. Player object P = [0x02120850]: +0x44/+0x48 position, +0x6F6 rings (s16; +0x6F8 running total; add routine
               // 0x020197EC), +0x6FA hurt timer (counts down; the sprite blinks while bit 1 is set; held at 5 = no damage, no blink). Game struct 0x02120890:
               // +0x0C level timer (u32 frames), +0x56 lives (u8). Super (Sonic only, as Rush/SRA): A then B within 45 frames, 50 rings, Super Forms or
               // Unlock Emeralds cheat; hurt timer held, 1 ring per second, ends at 0 rings, on a lives drop, a stage change or the goal (timer stops while moving).
-              u32 P = (u32)rdC(0x02120850); bool pOK = inRam9(P) && /* m191: the object heap can be in extended RAM */  (colStageTag(colTag) || colTag[0] == 'e') && ((nds.GPU.GPU2D_A.DispCnt & 7) == 5 || strstr(colTag, "boss"));   // stages and boss arenas
+              u32 P = (u32)rdC(JA(0x02120850)); bool pOK = inRam9(P) && /* m191: the object heap can be in extended RAM */  (colStageTag(colTag) || colTag[0] == 'e') && ((nds.GPU.GPU2D_A.DispCnt & 7) == 5 || strstr(colTag, "boss"));   // stages and boss arenas
+              { static FILE* pl_ = srDevEnv("SR_COL_PLOG") ? fopen(srDevEnv("SR_COL_PLOG"), "wb") : nullptr; if (pl_ && pOK) { u8 z_[0x800]; for (u32 k_ = 0; k_ < 0x800; k_ += 4) *(u32*)(z_ + k_) = (u32)rdC(P + k_); const u32 h_[4] = {(u32)i, P, (u32)rdC(JA(0x0212089C)), (u32)nds.ARM9ClockShift}; fwrite(h_, 4, 4, pl_); fwrite(z_, 1, 0x800, pl_); fflush(pl_); } }   // debug (m316): the player object per frame
+              { static const char* vv_ = srDevEnv("SR_COL_VEL"); if (vv_ && pOK) for (const char* p_ = vv_; p_ && *p_; ) { int f_; unsigned o_, v_; if (sscanf(p_, "%d:%x:%x", &f_, &o_, &v_) == 3 && f_ == i) *(u32*)(nds.MainRAM + (mo9(P + o_) & ~3u)) = v_; p_ = strchr(p_, ','); if (p_) p_++; } }
               { static const char* tp_ = getenv("SR_COL_TP"); if (tp_ && pOK) for (const char* p_ = tp_; p_ && *p_; ) { int f_, x_, y_; if (sscanf(p_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) { *(s32*)(nds.MainRAM + (mo9(P + 0x44) & ~3u)) = x_ << 12; *(s32*)(nds.MainRAM + (mo9(P + 0x48) & ~3u)) = y_ << 12; fprintf(stderr, "COL teleport f%d to %d,%d\n", i, x_, y_); } p_ = strchr(p_, ','); if (p_) p_++; } }   // m194 test helper: SR_COL_TP=frame:x:y,...
               if (pOK) { const s32 pwx_ = rdC(P + 0x44) >> 12, pwy_ = rdC(P + 0x48) >> 12; gPlyE[0] = pwx_ - vx + 183; gPlyE[1] = pwy_ - vy - 16; gPlyOK = vx != (s32)0x80000000 && vy != (s32)0x80000000; } else gPlyOK = false;   // m214: the player on the DS screen (sprite space)
               if (pOK && !strstr(colTag, "boss") && !getenv("SR_COL_STAGEGATE_OFF")) {   // m270 (user: random Colors zone 2 act 2 freezes with all cheats, rocket wisp; the
@@ -1640,7 +1662,7 @@ int main(int argc, char** argv)
                   pOK = live_; }
               else gColSameBlk = false;
               if (getenv("SR_PLYLOG") && pOK) fprintf(stderr, "PLY %d %d %d cam %d %d view %d %d E %d %d\n", i, rdC(P + 0x44) >> 12, rdC(P + 0x48) >> 12, cAx, cAy, vx, vy, gPlyE[0], gPlyE[1]);
-              s16* rg = pOK ? (s16*)(nds.MainRAM + (P + 0x6F6 - 0x02000000)) : nullptr; u8& lives = nds.MainRAM[0x021208E6 - 0x02000000];
+              s16* rg = pOK ? (s16*)(nds.MainRAM + (P + 0x6F6 - 0x02000000)) : nullptr; u8& lives = nds.MainRAM[JA(0x021208E6) - 0x02000000];
               if (pOK && (cheats & 1)) *rg = 88;
               if (pOK && ((cheats & 2) || colSuper)) *(u16*)(nds.MainRAM + (P + 0x654 - 0x02000000)) = 4800;   // Addendum 104: boost gauge +0x654 (max 4800, Y drains 8/frame): Unlimited Boost, and held full while Super
               { const u32 XO_ = 0x44; { static const bool as_ = srDevEnv("SR_ANTISTUCK") != nullptr; static s32 bx_ = 0; static int sn_ = 0; static u32 pp_ = 0;   /* test helper (Addendum 118): no 64 px of progress right in 240 frames -> 160 px right, 96 px up */
@@ -1655,12 +1677,12 @@ int main(int argc, char** argv)
               static int sinceJ = 999; static bool prevA = false, prevB = false; static int drainS = 0, livesAt = -1; static char tagAt[8] = {0};
               bool aDown = !(km & 1), bDown = !(km & 2);
               if (aDown && !prevA) sinceJ = 0; else if (sinceJ < 999) sinceJ++;
-              u8& em_ = nds.MainRAM[0x02120900 - 0x02000000]; if (cheats & 16) em_ |= 0x7F;   // Addendum 106: Chaos Emerald bits (game struct +0x70; 0x7F with the 100% save, 0 new game)
+              u8& em_ = nds.MainRAM[JA(0x02120900) - 0x02000000]; if (cheats & 16) em_ |= 0x7F;   // Addendum 106: Chaos Emerald bits (game struct +0x70; 0x7F with the 100% save, 0 new game)
               bool unlocked = (cheats & 8) || ((em_ & 0x7F) == 0x7F);
               if (getenv("SR_COL_SUPERDBG") && i % 120 == 0) fprintf(stderr, "COLDBG f%d tag %.8s P %08x pOK %d disp %08x rings %d em %02x unl %d super %d\n", i, colTag, P, (int)pOK, nds.GPU.GPU2D_A.DispCnt, pOK ? *rg : -1, em_, (int)unlocked, (int)colSuper);
               const int actRun_ = gTimerIdle < 8 ? 1 : 0;   // m222 (user: froze after (gTimerIdle: frames the level timer stood; Unlimited Time counted as running)
               static const bool actAny_ = getenv("SR_COL_SUPER_ANYTIME") != nullptr;   //  turning Super on the boss results screen): Super starts only while the level timer runs (play), not on the results / clear / pause
-              if (!colSuper && pOK && unlocked && bDown && !prevB && sinceJ > 2 && sinceJ <= 45 && *rg >= 50 && (actRun_ > 0 || actAny_)) { colSuper = true; drainS = 0; livesAt = lives; memcpy(tagAt, colTag, 8); fprintf(stderr, "COLSUPER on f%d P %08x tag %s\n", i, P, colTag); }
+              if (!colSuper && pOK && colTag[0] != 'e' /* m316: exboss: the game's own Super Sonic */ && unlocked && bDown && !prevB && sinceJ > 2 && sinceJ <= 45 && *rg >= 50 && (actRun_ > 0 || actAny_)) { colSuper = true; drainS = 0; livesAt = lives; memcpy(tagAt, colTag, 8); fprintf(stderr, "COLSUPER on f%d P %08x tag %s\n", i, P, colTag); }
               if (pOK && gColRingAt == P + 0x6F6) colGlRestore(); else gColRingSave = -1;   // m251: rings kept through a scatter while Super (m270: only into the live player)
               if (const char* sa_ = getenv("SR_COL_SUPERAT"); sa_ && i == atoi(sa_) && pOK) { colSuper = true; drainS = 0; livesAt = lives; memcpy(tagAt, colTag, 8); if (*rg < 80) *rg = 80; fprintf(stderr, "COLSUPER test on f%d\n", i); }   // test (m251): Super on at this frame (after a state load), rings >= 80
               if (getenv("SR_RINGLOG") && pOK) { static int lr_ = -1; static bool ls_ = false; if ((int)*rg != lr_ || colSuper != ls_) fprintf(stderr, "RINGS f%d %d super %d\n", i, (int)*rg, (int)colSuper); lr_ = *rg; ls_ = colSuper; }   // debug (m251)
@@ -1677,17 +1699,17 @@ int main(int argc, char** argv)
                 // Written as the game checks the pair, so the state code cannot clear them in between (the old +0x5C4 bit alone, between frames, did not).
                 static u32 aP_ = 0; const bool atk_ = colSuper && pOK && !getenv("SR_COL_SUPER_NOATK");
                 if (aP_ && gColAtkP != aP_) aP_ = 0;   // m270: the guard took the mods off inside the frame
-                if (aP_ && (aP_ != P || !atk_)) { for (u32 o_ : {0x5DCu, 0x5D8u, 0x59Au, 0x5C4u, 0x584u}) melonDS::TraceOracle::SetPcMod(0x02140b54, aP_ + o_, 0, 0); aP_ = 0; gColAtkP = 0; }
-                if (atk_ && !aP_ && rdC(0x02140b54) == (s32)0xe92d4070) { aP_ = P; gColAtkP = P; gColN = &nds; { static bool cb_ = false; if (!cb_ && !getenv("SR_COL_ATKGUARD_OFF")) { cb_ = true; melonDS::TraceOracle::SetPcCallback(0x02140b54, colAtkGuard); } } fprintf(stderr, "COLSUPER atk mods P %08x\n", P);
-                    if (getenv("SR_KILLLOG")) { static bool k2_ = false; if (!k2_) { k2_ = true; melonDS::TraceOracle::SetPcCallback(0x02144cb0, [](u32* R, u32) { fprintf(stderr, "KILL2 f%d obj %08x\n", gFrameI, R[0]); }); } }
-                    melonDS::TraceOracle::SetPcMod(0x02140b54, P + 0x5DC, 2, 1); melonDS::TraceOracle::SetPcMod(0x02140b54, P + 0x5D8, 0x47, 2); melonDS::TraceOracle::SetPcMod(0x02140b54, P + 0x59A, 0xFF, 2);   /* attack 0x47 = the boost's strength (0x47 at 0x02022f0c); body defence 0xFF = the game's own after-hit invincibility (set with the 180-frame hurt timer) */
-                    melonDS::TraceOracle::SetPcMod(0x02140b54, P + 0x5C4, 4, 3); melonDS::TraceOracle::SetPcMod(0x02140b54, P + 0x584, 4, 3); } }
+                if (aP_ && (aP_ != P || !atk_)) { for (u32 o_ : {0x5DCu, 0x5D8u, 0x59Au, 0x5C4u, 0x584u}) melonDS::TraceOracle::SetPcMod(JA(0x02140b54), aP_ + o_, 0, 0); aP_ = 0; gColAtkP = 0; }
+                if (atk_ && !aP_ && rdC(JA(0x02140b54)) == (s32)0xe92d4070) { aP_ = P; gColAtkP = P; gColN = &nds; { static bool cb_ = false; if (!cb_ && !getenv("SR_COL_ATKGUARD_OFF")) { cb_ = true; melonDS::TraceOracle::SetPcCallback(JA(0x02140b54), colAtkGuard); } } fprintf(stderr, "COLSUPER atk mods P %08x\n", P);
+                    if (getenv("SR_KILLLOG")) { static bool k2_ = false; if (!k2_) { k2_ = true; melonDS::TraceOracle::SetPcCallback(JA(0x02144cb0), [](u32* R, u32) { fprintf(stderr, "KILL2 f%d obj %08x\n", gFrameI, R[0]); }); } }
+                    melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P + 0x5DC, 2, 1); melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P + 0x5D8, 0x47, 2); melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P + 0x59A, 0xFF, 2);   /* attack 0x47 = the boost's strength (0x47 at 0x02022f0c); body defence 0xFF = the game's own after-hit invincibility (set with the 180-frame hurt timer) */
+                    melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P + 0x5C4, 4, 3); melonDS::TraceOracle::SetPcMod(JA(0x02140b54), P + 0x584, 4, 3); } }
               gColSuperNow = colSuper && pOK;
               if (static const char* so_ = getenv("SR_COL_SUPEROFF"); so_ && i == atoi(so_)) colSuper = false;   /* m280 test: end Super at this frame */
-              gSuperFlag = colSuper; { const bool mOK_ = pOK || gColSameBlk; srSuperTick(nds, i, 2, colSuper && mOK_, (colSuper && mOK_) ? srFindRO(nds, i, 2) : 0u); }   // m176: Colors: the Super Sonic model
+              gOwnSuper = colTag[0] == 'e'; gSuperFlag = colSuper; { const bool mOK_ = pOK || gColSameBlk; srSuperTick(nds, i, 2, colSuper && mOK_, (colSuper && mOK_) ? srFindRO(nds, i, 2) : 0u); }   // m176: Colors: the Super Sonic model
               melonDS::SuperTex3D = colSuper && pOK && strstr(colTag, "boss") && !colView && !getenv("SR_COL_SUPER_NOTEX") && !gSraModelSwap;   // Addendum 121: boss arenas (DS screens shown as they are): Super Sonic gold in the 3D renderer
               prevA = aDown; prevB = bDown;
-              { static FILE* pd_ = getenv("SR_PDUMP") ? fopen((std::string(getenv("SR_PDUMP")) + "." + std::to_string(getpid())).c_str(), "wb") : nullptr; if (pd_) { u8 z_[0x900] = {0}; if (pOK) memcpy(z_, nds.MainRAM + (P - 0x02000000), 0x800); memcpy(z_ + 0x800, nds.MainRAM + (0x02120890 - 0x02000000), 0x100); fwrite(&i, 4, 1, pd_); fwrite(z_, 1, 0x900, pd_); } } }   // debug: player object + game struct per frame
+              { static FILE* pd_ = getenv("SR_PDUMP") ? fopen((std::string(getenv("SR_PDUMP")) + "." + std::to_string(getpid())).c_str(), "wb") : nullptr; if (pd_) { u8 z_[0x900] = {0}; if (pOK) memcpy(z_, nds.MainRAM + (P - 0x02000000), 0x800); memcpy(z_ + 0x800, nds.MainRAM + (JA(0x02120890) - 0x02000000), 0x100); fwrite(&i, 4, 1, pd_); fwrite(z_, 1, 0x900, pd_); } } }   // debug: player object + game struct per frame
             vx = vy = cOFF;
         }
         if (!isRush && !isSRA && !isColors) { vx = vy = (s32)0x80000000; cheats &= (3u << 28); }   // Addendum 66: no view camera / cheats / level select outside Sonic Rush (save states kept)
@@ -1742,8 +1764,8 @@ int main(int argc, char** argv)
           using namespace melonDS::TraceOracle;
           static const bool noSpr = getenv("SR_NO_SPRHOOK"), no3d = getenv("SR_NO_3DHOOK");
           if (!noSpr) {
-          SetHookDeltaAt(0x0206b898, 0x203, on ? vx * 256 : OFF); SetHookDeltaAt(0x0206b898, 0x202, on ? yA * 256 : OFF);
-          SetHookDeltaAt(0x0206b914, 0x203, on ? vx * 256 : OFF); SetHookDeltaAt(0x0206b914, 0x202, on ? yB * 256 : OFF); }
+          SetHookDeltaAt(JA(0x0206b898), 0x203, on ? vx * 256 : OFF); SetHookDeltaAt(JA(0x0206b898), 0x202, on ? yA * 256 : OFF);
+          SetHookDeltaAt(JA(0x0206b914), 0x203, on ? vx * 256 : OFF); SetHookDeltaAt(JA(0x0206b914), 0x202, on ? yB * 256 : OFF); }
           // m264: Rush 1 Zone 5 steam-pipe blast (overlay 0x0231A824) places its own two sprite records (obj+0x20C, engines A/B) from the real
           // per-engine cameras instead of 0x0206B768, so the column was drawn (camera A row - view) rows off its nozzle. Same view substitution here:
           // x camera at 0x0231A87C (r0), y camera at 0x0231A890 (r1; loop index r7: 0 = engine A, 1 = engine B). Only when the overlay's code is there.
@@ -1762,7 +1784,7 @@ int main(int argc, char** argv)
           // Addendum 39: 3D is perspective, so the two 3D bands (main workers rows 0-191, lower workers 192-383) never meet exactly; the seam sat on
           // Sonic (view centre) and split his model. Move both bands down so the player is in the middle of the upper band: rows Off3..Off3+383
           // (rows above Off3 get no 3D; little else is 3D in stages). Same value in every worker (same game state); reported in hdr[27].
-          if (on3) { u32 tg_ = rd(0x236ac60); s32 ty_ = (tg_ >= 0x02000000 && tg_ < 0x023fff00) ? rd(tg_ + 0x14) : rd(0x20907d4); s32 sy_ = (ty_ >> 8) - v3y;
+          if (on3) { u32 tg_ = rd(0x236ac60); s32 ty_ = (tg_ >= 0x02000000 && tg_ < 0x023fff00) ? rd(tg_ + 0x14) : rd(JA(0x20907d4)); s32 sy_ = (ty_ >> 8) - v3y;
                      Off3 = std::max(0, std::min(192, ((sy_ - 96) / 8) * 8)); } else Off3 = 0;
           s32 yA3 = v3y + Off3 + 192 * aHalf, yB3 = v3y + 192 * (1 - aHalf);
           if (!no3d) {
@@ -1797,7 +1819,7 @@ int main(int argc, char** argv)
             // (0x022C4EE8, the light count), the light loop runs 26616 times over the object arena and the game aborts. Clamp: with the list full
             // (index 32), reuse the last slot and keep the count at 32. Same in every worker. SR_NO_LISTCAP=1: off.
             { static const bool nocap_ = getenv("SR_NO_LISTCAP") != nullptr;
-              if (!nocap_) { SetHookDeltaAtCond(0x02067dc4, 12 | 0x1000, 31, 32); SetHookDeltaAtCond(0x02067dc4, 2 | 0x1000, 32, 33); } }
+              if (!nocap_) { SetHookDeltaAtCond(JA(0x02067dc4), 12 | 0x1000, 31, 32); SetHookDeltaAtCond(JA(0x02067dc4), 2 | 0x1000, 32, 33); } }
             static const int wide = getenv("SR_WIDE_SPAWN") ? atoi(getenv("SR_WIDE_SPAWN")) : 0;   /* m36 turned this on: objects then spawned beyond the despawn range and were deleted at once (loop path switchers missing). Off again (Addendum 37) */ bool st2 = stage && wide;
             // Spawn test 0x02334A40: the stored rectangle (camera -244..+524 x) is shrunk by per-type margins (ip left, r2 right, r3 top, r0
             // bottom; e.g. 240) before comparing. Reducing them widens where objects spawn.
@@ -1807,14 +1829,14 @@ int main(int argc, char** argv)
            if (m[0] < 0) for (int i = 0; i < 4; i++) { char k[24]; snprintf(k, sizeof k, "SR_SPAWN_R%d", regs[i]); m[i] = ::getenv(k) ? atoi(::getenv(k)) : (i < 2 ? sp_ : sp_ * 2 / 3); }
            for (int i = 0; i < 4; i++) SetHookDeltaAt(0x02334a40, regs[i], stage ? -m[i] : 0); }
             static const int rng = getenv("SR_RANGE_MARGIN") ? atoi(getenv("SR_RANGE_MARGIN")) : 360;   /* default on; 0 = original */
-            SetHookDeltaAt(0x02068eb4, 2, stage ? rng : 0);   /* on-screen check margin (Addendum 34) */
+            SetHookDeltaAt(JA(0x02068eb4), 2, stage ? rng : 0);   /* on-screen check margin (Addendum 34) */
             SetHookDeltaAt(0x02334ee4, 0, st2 ? -320 : 0); SetHookDeltaAt(0x02334ef8, 0, st2 ? -240 : 0);
             SetHookDeltaAt(0x02334f0c, 2, st2 ? 960 : 0); SetHookDeltaAt(0x02334f28, 2, st2 ? 265 : 0);
             // Addendum 36: the spawner also builds a second rectangle per object list (rings, enemies, ...): camera -/+ a per-list margin read at
             // 0x02334F64 (ldrh r1). Rings use it and spawned only ~40 px past the DS edge, popping in inside the wide view. Widen that margin too.
             { static const int lm = getenv("SR_LIST_MARGIN") ? atoi(getenv("SR_LIST_MARGIN")) : 320; static const bool la_ = getenv("SR_LIST_RINGS_ONLY") == nullptr;   /* m170 (user: objects slow to appear in Rush 1): every list spawns with the wider margin (pop-in 39-46 -> 0-3 blocks, same play path); SR_LIST_RINGS_ONLY=1: rings only (m37-m169) */ SetHookDeltaAtCond(0x02334f68, 1, stage ? lm : 0, la_ ? 0 : 0x02334b34); }   /* rings list only (r0 = that list's spawner); widening gimmicks/enemies spawned them outside their despawn range (Addendum 37) */ }
           if (isRush && i > 0) SetHookDeltaAt(0x0233b340, 12, on3 ? 0 : Dpx * 256);   // old 3D X pass offset when no view
-          if (isRush && i > 0) { SetHookDeltaAt(0x0206b898, 3, on ? 0 : Dpx * 256); SetHookDeltaAt(0x0206b914, 3, on ? 0 : Dpx * 256);   }   // old X pass offset (bosses) when no view.
+          if (isRush && i > 0) { SetHookDeltaAt(JA(0x0206b898), 3, on ? 0 : Dpx * 256); SetHookDeltaAt(JA(0x0206b914), 3, on ? 0 : Dpx * 256);   }   // old X pass offset (bosses) when no view.
           // Addendum 36: only from the 2nd frame. TraceOracle parses the env ADD list (SR_TRACE_REGADD, same pc/reg) on the first scanline; a call
           // in frame 0 created a second entry, so in the stage view both applied and every side pass drew sprites and 3D 2*D px out (objects in
           // the side bands were really 250 px further out; real ones there were missing and popped in at the centre seam)
@@ -1822,7 +1844,7 @@ int main(int argc, char** argv)
         if (const char* hp = getenv("SR_HOLD16")) if ((nds.GPU.GPU2D_A.DispCnt & 7) == 5) { /* in-stage only */ unsigned a, v; const char* q = hp; while (sscanf(q, "%x:%x", &a, &v) == 2) { *(u16*)(nds.MainRAM + (a - 0x02000000)) = (u16)v; const char* c = strchr(q, ','); if (!c) break; q = c + 1; } }   // 16-bit values held every frame (cheats/tests)
         if (isRush) { // F2 cheats (identical in every worker). Addendum 40: player base PL = 0x020907C0 in stages; in boss arenas the player is the camera target (z13: 0x02090D40).
           const u32 tgP = rd(0x236ac60); const bool bossAct = nds.MainRAM[0x022C457D - 0x02000000] == 2; const bool tgOK = tgP >= 0x02000000 && tgP < 0x023ffc00; const u32 h68 = tgOK ? rd(tgP + 0x68) : 0;
-          const u32 PL = (tgOK && h68 >= 0x02340000 && h68 < 0x02360000) ? tgP : 0x020907C0u;   // Addendum 49: the player is the camera target wherever it is allocated
+          const u32 PL = (tgOK && h68 >= 0x02340000 && h68 < 0x02360000) ? tgP : JA(0x020907C0u);   // Addendum 49: the player is the camera target wherever it is allocated
                                                                                                 // (stages 0x020907C0, z13 boss 0x02090D40, Altitude Limit 0x02092220); checked by its state routine
           // Addendum 47: write the player only when the camera really follows that structure. In Altitude Limit the camera follows the skydiving
           // object (0x02092220) and 0x020907C0+0x350 is another object's draw callback: the boost cheat's 1600 (0x640) there made the game jump to 0x640 and hang.
@@ -1941,23 +1963,23 @@ int main(int argc, char** argv)
                 if (want_ && !shP_ && ru_(MB_) == 0xE92D4030u && ru_(MM_) == 0xE92D4030u) { nds.ARM9Write32(MB_, 0xE12FFF1Eu); nds.ARM9Write32(MM_, 0xE12FFF1Eu); shP_ = true; }
                 else if (!want_ && shP_) { if (ru_(MB_) == 0xE12FFF1Eu) nds.ARM9Write32(MB_, 0xE92D4030u); if (ru_(MM_) == 0xE12FFF1Eu) nds.ARM9Write32(MM_, 0xE92D4030u); shP_ = false; }
                 if (want_ && (i & 3) == 0)
-                    for (u32 a = 0x02088000; a < 0x020C0000; a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v != 0x02330E60 && v != 0x02330848) continue;
+                    for (u32 a = JA(0x02088000); a < JA(0x020C0000); a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v != 0x02330E60 && v != 0x02330848) continue;
                         u32 ob = a - 0x68; u32 own = *(u32*)(nds.MainRAM + (ob + 0x88 - 0x02000000)); if ((own >> 24) != 2) continue;
                         u32& f_ = *(u32*)(nds.MainRAM + (ob + 0x54 - 0x02000000)); if (!(f_ & 4)) { f_ |= 4; if (getenv("SR_SHLOG")) fprintf(stderr, "SHIDE f%d %08x\n", i, ob); } }
                 if (wasS_ && !super_ && playS && !off_ && !r1old_ && sig_) { u32 fl_ = ru_(PL + 0x32C); if (fl_ & 0x20000000u) gR1Call_ = MM_; else if (fl_ & 0x10000000u) gR1Call_ = MB_; }
                 wasS_ = super_;
                 if (getenv("SR_SHLOG") && playS && i % 30 == 0) { fprintf(stderr, "SHLOG f%d sup %d PL %08x 32c %08x:", i, (int)super_, PL, ru_(PL + 0x32C));
-                    for (u32 a = 0x02088000; a < 0x020C0000; a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v == 0x02330E60 || v == 0x02330848) fprintf(stderr, " %08x:%08x/54=%08x", a - 0x68, v, *(u32*)(nds.MainRAM + (a - 0x68 + 0x54 - 0x02000000))); }
+                    for (u32 a = JA(0x02088000); a < JA(0x020C0000); a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v == 0x02330E60 || v == 0x02330848) fprintf(stderr, " %08x:%08x/54=%08x", a - 0x68, v, *(u32*)(nds.MainRAM + (a - 0x68 + 0x54 - 0x02000000))); }
                     fprintf(stderr, "\n"); } }
               if (super_ && playS && r1old_) {
-                  for (u32 a = 0x02088000; a < 0x020C0000; a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v != 0x02330E60 && v != 0x02330848) continue;
+                  for (u32 a = JA(0x02088000); a < JA(0x020C0000); a += 4) { u32 v = *(u32*)(nds.MainRAM + (a - 0x02000000)); if (v != 0x02330E60 && v != 0x02330848) continue;
                       u32 ob = a - 0x68; u32 own = *(u32*)(nds.MainRAM + (ob + 0x88 - 0x02000000)); if ((own >> 24) != 2) continue;   // Addendum 59: any player's shield (Blaze/relocated player structs failed the == PL test)
                       u32& cb = *(u32*)(nds.MainRAM + (ob + 0x70 - 0x02000000));
                       if (cb) { hidden.push_back({ob, cb}); cb = 0; } }
               } else if (!hidden.empty()) { for (auto& hb : hidden) { u32& cb = *(u32*)(nds.MainRAM + (hb.first + 0x70 - 0x02000000)); u32 v = *(u32*)(nds.MainRAM + (hb.first + 0x68 - 0x02000000)); if (!cb && (v == 0x02330E60 || v == 0x02330848)) cb = hb.second; } hidden.clear(); } }
             if (static const bool ol = getenv("SR_OWNLOG") != nullptr; ol && playS) { static int fc = 0; if (++fc % 30 == 0) {   // debug: objects owned by the player (+0x88)
                 fprintf(stderr, "OWN f%d PL=%08x sup=%d:", fc, PL, (int)super_);
-                for (u32 a = 0x02088000; a < 0x020B0000; a += 4) if (*(u32*)(nds.MainRAM + (a + 0x88 - 0x02000000)) == PL && a != PL) { u32 r = *(u32*)(nds.MainRAM + (a + 0x68 - 0x02000000)); u32 c = *(u32*)(nds.MainRAM + (a + 0x70 - 0x02000000)); if ((r >> 24) == 2 && (c >> 24) == 2) fprintf(stderr, " %08x:%08x/%08x", a, r, c); }
+                for (u32 a = JA(0x02088000); a < JA(0x020B0000); a += 4) if (*(u32*)(nds.MainRAM + (a + 0x88 - 0x02000000)) == PL && a != PL) { u32 r = *(u32*)(nds.MainRAM + (a + 0x68 - 0x02000000)); u32 c = *(u32*)(nds.MainRAM + (a + 0x70 - 0x02000000)); if ((r >> 24) == 2 && (c >> 24) == 2) fprintf(stderr, " %08x:%08x/%08x", a, r, c); }
                 fprintf(stderr, "\n"); } }
             { // m224 (user: Zone 8 boss electric wires / rolling bombs still hurt Super Sonic / Burning Blaze and scatter their rings). The held
               // invincibility timer only covers the hits the game checks it for; some boss attacks call the player's damage routine 0x023492F0
@@ -1978,12 +2000,12 @@ int main(int argc, char** argv)
             if (getenv("SR_R1_PLLOG")) fprintf(stderr, "PLLOG f%d PL %08x tg %08x plOK %d play %d rings %u invT %u h68 %08x st %08x/%08x super %d dmg %08x %08x\n", i, PL, tgP, (int)plOK, (int)play, (unsigned)rings, (unsigned)invT, h68, rd(PL + 0x328), rd(PL + 0x32C), (int)super_, rd(0x023492F0), rd(0x0234E984));   // debug (m224)
             superOn = super_; }
           if (!isSRA && !isColors) { gSuperFlag = superOn; } if (!isSRA && !isColors) srSuperTick(nds, i, 1, superOn, superOn ? srFindRO(nds, i, 1) : 0u);   // m176: Rush: Super Sonic / Burning Blaze models
-          { static const char* tp_ = srDevEnv("SR_R1_TP"); if (tp_) for (const char* q_ = tp_; q_ && *q_; ) { int f_, x_, y_; if (sscanf(q_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) { for (u32 b : {0x20907d0u, 0x20907dcu, 0x2090b54u, 0x2090b60u}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x_ * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y_ * 256; } fprintf(stderr, "R1 teleport f%d to %d,%d\n", i, x_, y_); } q_ = strchr(q_, ','); if (q_) q_++; } }   // m267 test helper: SR_R1_TP=frame:x:y,...
+          { static const char* tp_ = srDevEnv("SR_R1_TP"); if (tp_) for (const char* q_ = tp_; q_ && *q_; ) { int f_, x_, y_; if (sscanf(q_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) { for (u32 b : {JA(0x20907d0u), JA(0x20907dcu), JA(0x2090b54u), JA(0x2090b60u)}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x_ * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y_ * 256; } fprintf(stderr, "R1 teleport f%d to %d,%d\n", i, x_, y_); } q_ = strchr(q_, ','); if (q_) q_++; } }   // m267 test helper: SR_R1_TP=frame:x:y,...
           { // Test helper (SR_ANTISTUCK): if Sonic's X has not advanced 64 px in 180 frames, move him 160 px right and 120 px up (all 4 position copies)
             static const bool as = srDevEnv("SR_ANTISTUCK") != nullptr; static s32 bestX = 0; static int since = 0;
-            if (as && play) { s32 x = rd(0x2090b60);
-                if (x > bestX + 64 * 256) { bestX = x; since = 0; } else if (++since > 180) { since = 0; s32 y = rd(0x2090b64);
-                    for (u32 b : {0x20907d0u, 0x20907dcu, 0x2090b54u, 0x2090b60u}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x + 160 * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y - 120 * 256; }
+            if (as && play) { s32 x = rd(JA(0x2090b60));
+                if (x > bestX + 64 * 256) { bestX = x; since = 0; } else if (++since > 180) { since = 0; s32 y = rd(JA(0x2090b64));
+                    for (u32 b : {JA(0x20907d0u), JA(0x20907dcu), JA(0x2090b54u), JA(0x2090b60u)}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x + 160 * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y - 120 * 256; }
                     bestX = x + 160 * 256; fprintf(stderr, "antistuck at frame %d\n", i); } } }
           { static const int pl_ = getenv("SR_R1_POSLOG") ? atoi(getenv("SR_R1_POSLOG")) : 0; if (pl_ > 0 && i % pl_ == 0) fprintf(stderr, "POS f%d play %d tg %d %d cam %d %d\n", i, (int)play, [&]{ u32 t_ = rd(0x236ac60); return (t_ >= 0x02000000 && t_ < 0x023fff00) ? (s32)rd(t_ + 0x10) / 256 : 0; }(), [&]{ u32 t_ = rd(0x236ac60); return (t_ >= 0x02000000 && t_ < 0x023fff00) ? (s32)rd(t_ + 0x14) / 256 : 0; }(), rd(0x236aadc) / 256, rd(0x236aae0) / 256); }   // debug (m233): Rush player world px every N frames
           { // m233 test helper (SR_R1_NOFALL=lo-hi,lo-hi,...: world x ranges), the camera-target player (tg+0x10/+0x14) sinking 100 px below where it last stood level for 8 frames is held at that height (keeps moving right over pits)
@@ -2015,7 +2037,7 @@ int main(int argc, char** argv)
           { // m180 test helper (SR_TELEPORT=frame:x:y,...): put Sonic at world pixel (x, y) at that frame (Rush; same 4 position copies as SR_ANTISTUCK)
             static const char* tp_ = getenv("SR_TELEPORT");
             if (tp_ && play) for (const char* p_ = tp_; p_ && *p_; ) { int f_, x_, y_; if (sscanf(p_, "%d:%d:%d", &f_, &x_, &y_) == 3 && f_ == i) {
-                    for (u32 b : {0x20907d0u, 0x20907dcu, 0x2090b54u, 0x2090b60u}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x_ * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y_ * 256; }
+                    for (u32 b : {JA(0x20907d0u), JA(0x20907dcu), JA(0x2090b54u), JA(0x2090b60u)}) { *(s32*)(nds.MainRAM + (b - 0x02000000)) = x_ * 256; *(s32*)(nds.MainRAM + (b + 4 - 0x02000000)) = y_ * 256; }
                     fprintf(stderr, "teleport at frame %d to %d,%d\n", i, x_, y_); }
                 p_ = strchr(p_, ','); if (p_) p_++; } }
           { static int keep = -1; u8& lives = nds.MainRAM[0x022C45A4 - 0x02000000];                  // Unlimited Lives: lives never go down (u8 0x022C45A4)
@@ -2061,12 +2083,12 @@ int main(int argc, char** argv)
           if (!wi_) { wi_ = true; if (const char* w_ = getenv("SR_WATCH")) { std::string ws_(w_); size_t p_ = 0; while (p_ < ws_.size()) { size_t q_ = ws_.find(',', p_); if (q_ == std::string::npos) q_ = ws_.size(); wa_.push_back((u32)strtoul(ws_.substr(p_, q_ - p_).c_str(), nullptr, 16)); wv_.push_back(0xDEADBEEF); p_ = q_ + 1; } } }
           for (size_t k_ = 0; k_ < wa_.size(); k_++) { u32 v_ = *(u32*)(nds.MainRAM + ((wa_[k_] - 0x02000000) & 0x3FFFFC)); if (v_ != wv_[k_]) { fprintf(stderr, "WATCH f%d %08x = %08x\n", i, wa_[k_], v_); wv_[k_] = v_; } } }
         if (getenv("SR_SRA_LISTCHK")) { static int bad_ = 0; auto r32_ = [&](u32 a) -> u32 { return (a >= 0x02000000 && a < 0x02400000) ? *(u32*)(nds.MainRAM + (a - 0x02000000)) : 0xFFFFFFFF; };   // debug: SRA overlay object list (head/tail at [[0x02189ea0]])
-            u32 L_ = r32_(0x02189ea0); if (L_ >= 0x02000000 && L_ < 0x02400000 && bad_ < 30) { u32 h_ = r32_(L_), t_ = r32_(L_ + 4), n_ = h_, prev_ = 0, last_ = 0; int k_ = 0; bool ok_ = true;
+            u32 L_ = r32_(JA(0x02189ea0)); if (L_ >= 0x02000000 && L_ < 0x02400000 && bad_ < 30) { u32 h_ = r32_(L_), t_ = r32_(L_ + 4), n_ = h_, prev_ = 0, last_ = 0; int k_ = 0; bool ok_ = true;
                 while (n_ && k_ < 2000) { if (n_ < 0x02000000 || n_ >= 0x02400000 || r32_(n_ + 0x224) != prev_) { ok_ = false; break; } prev_ = n_; last_ = n_; n_ = r32_(n_ + 0x228); k_++; }
                 if (!ok_ || last_ != t_) { bad_++; fprintf(stderr, "LISTCHK f%d bad: head %08x tail %08x last %08x at %08x (prev field %08x expected %08x) n=%d\n", i, h_, t_, last_, n_, r32_(n_ + 0x224), prev_, k_); } } }
         { // Addendum 119: game heap watch (Nitro ExpHeap: free list head +0x24; block: u16 'FR', size +4, next +0xC, 16-byte header). SRA / Colors main heap handle.
           auto r32h_ = [&](u32 a) -> u32 { return inRam9(a) ? *(u32*)(nds.MainRAM + mo9(a)) : 0; };
-          u32 H_ = isSRA ? r32h_(r32h_(0x0207b5b0) + 0x20) : isColors ? r32h_(0x02120fb0) : 0; gHeapFree = 0xFFFFFFFF; gHeapBig = 0xFFFFFFFF;
+          u32 H_ = isSRA ? r32h_(r32h_(JA(0x0207b5b0)) + 0x20) : isColors ? r32h_(JA(0x02120fb0)) : 0; gHeapFree = 0xFFFFFFFF; gHeapBig = 0xFFFFFFFF;
           if ((isSRA || isColors) && H_ && r32h_(H_) == 0x45585048) { u32 tot_ = 0, big_ = 0, b_ = r32h_(H_ + 0x24); int k_ = 0;
               while (inRam9(b_) && k_ < 4096) { u32 sz_ = r32h_(b_ + 4); tot_ += sz_; if (sz_ > big_) big_ = sz_; b_ = r32h_(b_ + 0xC); k_++; }
               gHeapFree = tot_; gHeapBig = big_;
@@ -2085,10 +2107,10 @@ int main(int argc, char** argv)
             // drew with the ring palette). Its sprite graphics blocks (1024 x 64 bytes, run table 0x0213a99c, allocator 0x02078c74) can run
             // out the same way. While either is nearly full the guard levels apply (1: no wider spawning, 2: the DS keep range, so far-off
             // objects end and give their slots back). SR_NO_SPRGUARD=1: off.
-            if (isSRA && !getenv("SR_NO_SPRGUARD") && *(u32*)(nds.MainRAM + (0x020752a0 - 0x02000000)) == 0x021399aau && *(u32*)(nds.MainRAM + (0x02078d5c - 0x02000000)) == 0x0213a99cu) {
-                int freeP_ = 0; for (int k_ = 3; k_ < 16; k_++) freeP_ += *(s16*)(nds.MainRAM + (0x021399ac + 4 * k_ - 0x02000000)) == 0; if (gVPOn) freeP_ += VP_N - vpUsed();   // m190: virtual slots
-                const u16 cap_ = std::min<u16>(1024, *(u16*)(nds.MainRAM + (0x0213a102 - 0x02000000))); int run_ = 0, best_ = 0;
-                for (u32 k_ = 0; k_ < cap_; ) { const u16 n_ = *(u16*)(nds.MainRAM + (0x0213a99c + 2 * k_ - 0x02000000)); if (n_) { run_ = 0; k_ += n_; } else { best_ = std::max(best_, ++run_); k_++; } }
+            if (isSRA && !getenv("SR_NO_SPRGUARD") && *(u32*)(nds.MainRAM + (JA(0x020752a0) - 0x02000000)) == JA(0x021399aau) && *(u32*)(nds.MainRAM + (JA(0x02078d5c) - 0x02000000)) == JA(0x0213a99cu)) {
+                int freeP_ = 0; for (int k_ = 3; k_ < 16; k_++) freeP_ += *(s16*)(nds.MainRAM + (JA(0x021399ac) + 4 * k_ - 0x02000000)) == 0; if (gVPOn) freeP_ += VP_N - vpUsed();   // m190: virtual slots
+                const u16 cap_ = std::min<u16>(1024, *(u16*)(nds.MainRAM + (JA(0x0213a102) - 0x02000000))); int run_ = 0, best_ = 0;
+                for (u32 k_ = 0; k_ < cap_; ) { const u16 n_ = *(u16*)(nds.MainRAM + (JA(0x0213a99c) + 2 * k_ - 0x02000000)); if (n_) { run_ = 0; k_ += n_; } else { best_ = std::max(best_, ++run_); k_++; } }
                 static const int p1_ = getenv("SR_SPR_PAL1") ? atoi(getenv("SR_SPR_PAL1")) : 1, p2_ = getenv("SR_SPR_PAL2") ? atoi(getenv("SR_SPR_PAL2")) : 0;   // m188: back to m179 (m180's 3 / 1 kept the guard on ~29% of Plant Kingdom: far objects - vine tubes, springs, plants - missing)
                 static const int v1_ = getenv("SR_SPR_VRAM1") ? atoi(getenv("SR_SPR_VRAM1")) : 48, v2_ = getenv("SR_SPR_VRAM2") ? atoi(getenv("SR_SPR_VRAM2")) : 24;
                 if (gVGOn) best_ = std::max(best_, vgLargestFree());   // m191: virtual graphics blocks
@@ -2101,7 +2123,7 @@ int main(int argc, char** argv)
             vgFrame();   // m191
             if (getenv("SR_VRAMMAP") && i % 300 == 0) { fprintf(stderr, "VRAMMAP f%d AOBJ:", i); for (int k_ = 0; k_ < 16; k_++) fprintf(stderr, " %x", nds.GPU.VRAMMap_AOBJ[k_]); fprintf(stderr, " | DISPCNT A %08x\n", nds.GPU.GPU2D_A.DispCnt); }
             if (getenv("SR_SPRLOG") && !isSRA) {   // m191: palette slot use in Rush / Colors (test log): free real slots, virtual slots in use
-                const u32 tb_ = isColors ? 0x0216376c : 0x022c4f18; const bool ok_ = isColors ? *(u32*)(nds.MainRAM + (0x0213f9d4 - 0x02000000)) == tb_ : *(u32*)(nds.MainRAM + (0x0206cdf0 - 0x02000000)) == tb_;
+                const u32 tb_ = isColors ? JA(0x0216376c) : 0x022c4f18; const bool ok_ = isColors ? *(u32*)(nds.MainRAM + (JA(0x0213f9d4) - 0x02000000)) == tb_ : *(u32*)(nds.MainRAM + (JA(0x0206cdf0) - 0x02000000)) == tb_;
                 static int minF_ = 99; if (ok_) { int f_ = 0; for (int k_ = 3; k_ < 16; k_++) f_ += *(s16*)(nds.MainRAM + (tb_ + 2 + 4 * k_ - 0x02000000)) == 0; minF_ = std::min(minF_, f_);
                     if (i % 60 == 0) fprintf(stderr, "PALUSE f%d free %d (min %d) virtual %d\n", i, f_, minF_, gVPOn ? vpUsed() : -1); } }
             lv_ = std::max(hLv_, getenv("SR_SPR_KILL") ? rLv_ : std::min(rLv_, 1));   // m189 (user video, Plant Kingdom: objects missing / not working): the sprite guard never shrinks the
@@ -2129,8 +2151,8 @@ int main(int argc, char** argv)
             static const u16 kh_ = getenv("SR_R1_BOSSKILL_HP") ? (u16)atoi(getenv("SR_R1_BOSSKILL_HP")) : 1; static bool once_ = false;   // m306: HP set to N once (N > 1: the next hits count down as in play)
             if (i >= t0_ && mx_ >= 2 && mx_ <= 16 && hp_ > kh_ && hp_ <= mx_ && (kh_ == 1 || !once_)) { hp_ = kh_; once_ = true; if (set_++ < 10) fprintf(stderr, "BOSSKILL f%d boss HP %u/%u -> %u\n", i, hp_, mx_, kh_); }
             if (i >= t0_ && mx_ >= 2 && mx_ <= 16 && hp_ >= 1 && hp_ <= kh_) { u32 own_ = 0;
-                for (u32 a = 0x02080000u; a < 0x02100000u && !own_; a += 4) if (rd_(a + 0x1C) == 0x023492F0u && inRam9(rd_(a + 0x18))) own_ = rd_(a + 0x18);
-                if (own_) for (u32 a = 0x02080000u; a < 0x02100000u; a += 4) if (rd_(a + 0x18) == own_ && (rd_(a + 0x14) & 0xFFFFu) == 0xFFFCu) {
+                for (u32 a = JA(0x02080000u); a < JA(0x02100000u) && !own_; a += 4) if (rd_(a + 0x1C) == 0x023492F0u && inRam9(rd_(a + 0x18))) own_ = rd_(a + 0x18);
+                if (own_) for (u32 a = JA(0x02080000u); a < JA(0x02100000u); a += 4) if (rd_(a + 0x18) == own_ && (rd_(a + 0x14) & 0xFFFFu) == 0xFFFCu) {
                     *(u32*)(nds.MainRAM + mo9(a + 0xC)) = 0x80018001u; *(u32*)(nds.MainRAM + mo9(a + 0x10)) = 0x7FFF7FFFu; } } }
         { // m256 (user F5 state, Colors Planet Wisp 2, rocket: frozen): the first 32 bytes of ITCM (the game's VBlank handler, IRQ table entry 0 =
           // 0x01FF8000) held 16 orange colours from the rocket effect's 3D animation data - a 32-byte palette write aimed at address 0 (ITCM is
@@ -2263,7 +2285,7 @@ int main(int argc, char** argv)
                 const s32 v0_ = lv_ ? gP2DoneV[0][0] : (vx0_ != (s32)0x80000000) ? vx0_ : gViewNow[0];    //  with it: those sprites keep the game's own screen x)   //  sprite's SCREEN x (squeezed: 340 world px in 256) + the view in WORLD px; the plain
                 { static const bool cl_ = getenv("SR_COL_CAMLOG") != nullptr; static int cn_ = 0; if (cl_ && cn_++ % 40 == 0) fprintf(stderr, "COLCAM f%d ccx %.3f cvx %d v0 %d\n", gFrameI, x_.ccx / 4096.0, x_.cvx, v0_); }
                 const s64 n_ = (s64)(x_.cvx - v0_) * 256;                           //  subtraction moved sprites by the view's change 1:1 where the level moves 256/340 of it
-                const s32 d_ = colVKR_ == 1 ? (s32)((n_ >= 0 ? n_ : n_ - 339) / 340) : colVKR_ == 2 ? (s32)((n_ >= 0 ? n_ + 339 : n_) / 340) : (s32)((n_ >= 0 ? n_ + 170 : n_ - 170) / 340);   //  (25 % off: up to ~3 px at speed);
+                const s32 d_ = colVKR_ == 1 ? (s32)((n_ >= 0 ? n_ : n_ - (gColPa - 1)) / gColPa) : colVKR_ == 2 ? (s32)((n_ >= 0 ? n_ + (gColPa - 1) : n_) / gColPa) : (s32)((n_ >= 0 ? n_ + gColPa / 2 : n_ - gColPa / 2) / gColPa);   //  (25 % off: up to ~3 px at speed);
                 x_.x = (x_.x - x_.cvx) + d_; x_.y -= lv_ ? gP2DoneV[0][1] : (vy0_ != (s32)0x80000000) ? vy0_ : gViewNow[1]; }   //  now screen x + the view change in screen px. SR_COL_VK_OLD=1: old
               else { x_.x -= (vx0_ != (s32)0x80000000) ? vx0_ : gViewNow[0]; x_.y -= (vy0_ != (s32)0x80000000) ? vy0_ : gViewNow[1]; }
               x_.mgr &= ~0x1000u; } }
@@ -2300,7 +2322,7 @@ int main(int argc, char** argv)
         if (getenv("SR_AFFLOG") && i % 50 == 0) fprintf(stderr, "AFF f%d A pa/pb/pc/pd %d %d %d %d | %d %d %d %d ref %d,%d %d,%d B %d %d %d %d\n", i, A.BGRotA[0], A.BGRotB[0], A.BGRotC[0], A.BGRotD[0], A.BGRotA[1], A.BGRotB[1], A.BGRotC[1], A.BGRotD[1], A.BGXRef[0], A.BGYRef[0], A.BGXRef[1], A.BGYRef[1], B.BGRotA[0], B.BGRotD[0], B.BGRotA[1], B.BGRotD[1]);   // debug (Addendum 90): affine BG parameters
         s32 hdr[32] = {0x57445246, i, rd(0x236aadc), rd(0x236aae0), rd(0x236ab44), (s32)nds.PowerControl9, (s32)A.DispCnt, (s32)B.DispCnt,
             (s32)A.BGCnt[0], (s32)A.BGCnt[1], (s32)A.BGCnt[2], (s32)A.BGCnt[3], (s32)A.BGXPos[1], (s32)A.BGYPos[1], (s32)B.BGXPos[1], (s32)B.BGYPos[1],
-            rd(0x20DAA0D - 0 ) , 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            rd(JA(0x20DAA0D) - 0 ) , 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         hdr[18] = rd(0x22c457c); hdr[19] = viewOn ? 1 + 2 * (getenv("SR_A_HALF") ? atoi(getenv("SR_A_HALF")) : 0) : 0; { u32 tg = rd(0x236ac60); bool okp = tg >= 0x02000000 && tg < 0x023fff00;   /* camera follow target (Addendum 35): the player struct in most stages, the skydiving Sonic in Altitude Limit */
           s32 tx = okp ? rd(tg + 0x10) : 0, ty = okp ? rd(tg + 0x14) : 0;
           s32 cx = rd(0x236aadc), cy = rd(0x236aae0), cyb = rd(0x236ab44);   /* DS cameras (24.8): engine A, engine B */
@@ -2313,33 +2335,33 @@ int main(int argc, char** argv)
           bool near_ = okp && haveLast_ && !getenv("SR_NO_TGTNEAR") && std::abs(tx - lastX_) <= 128 * 256 && std::abs(ty - lastY_) <= 128 * 256;
           bool useT_ = okp && (inA || near_);
           if (useT_) { lastX_ = tx; lastY_ = ty; haveLast_ = true; }
-          hdr[20] = useT_ ? tx : rd(0x2090b60); hdr[21] = useT_ ? ty : rd(0x2090b64); } hdr[22] = nds.MainRAM[0x022C45A4 - 0x02000000]; hdr[23] = *(u16*)(nds.MainRAM + (0x02090B6E - 0x02000000)) | ((s32)*(u16*)(nds.MainRAM + (0x0236AB3A - 0x02000000)) << 16);   /* m201: high half = the level's water row (Water Palace 1 = 2112, 2 = 1982) */   // lives, rings   // view mode applied this frame; Sonic world X/Y (24.8)
+          hdr[20] = useT_ ? tx : rd(JA(0x2090b60)); hdr[21] = useT_ ? ty : rd(JA(0x2090b64)); } hdr[22] = nds.MainRAM[0x022C45A4 - 0x02000000]; hdr[23] = *(u16*)(nds.MainRAM + (JA(0x02090B6E) - 0x02000000)) | ((s32)*(u16*)(nds.MainRAM + (0x0236AB3A - 0x02000000)) << 16);   /* m201: high half = the level's water row (Water Palace 1 = 2112, 2 = 1982) */   // lives, rings   // view mode applied this frame; Sonic world X/Y (24.8)
          if (gSuperStrip == 2 || (gSuperStrip == 1 && i - gSuperStripAt >= 2)) { Savestate st; nds.DoSavestate(&st); if (!st.Error) { std::ofstream o(gSuperSaveFn, std::ios::binary); o.write((const char*)st.Buffer(), st.Length()); fprintf(stderr, "state saved: %s (%u bytes, stock model)\n", gSuperSaveFn.c_str(), st.Length()); } gSuperStrip = 0; }
          hdr[26] = superOn; hdr[27] = getenv("SR_OFF3_NOW") ? Off3 : getenv("SR_OFF3_PREV") ? Off3Shown : melonDS::ShownShift3DY;   /* Addendum 122: the band offset the displayed 3D was built with */ hdr[28] = nds.MainRAM[0x022C4560 - 0x02000000];   // character (0 Sonic, 1 Blaze) for the Super recolour (Addendum 55) hdr[24] = nds.GPU.MasterBrightnessA; hdr[25] = nds.GPU.MasterBrightnessB;
-        memcpy(&hdr[16], nds.MainRAM + (0x20DAA0D - 0x02000000), 8);   // stage tag, e.g. "z11.dc"
+        memcpy(&hdr[16], nds.MainRAM + (JA(0x20DAA0D) - 0x02000000), 8);   // stage tag, e.g. "z11.dc"
         if (isSRA) {   // Addendum 67: Rush Adventure header (positions converted 20.12 -> 24.8 as the compositor expects)
             auto rdS = [&](u32 a) -> s32 { return *(s32*)(nds.MainRAM + (mo9(a) & ~3u)); };
-            hdr[2] = rdS(0x02133ACC) >> 4; hdr[3] = rdS(0x02133AD0) >> 4; hdr[4] = rdS(0x02133B40) >> 4;
+            hdr[2] = rdS(JA(0x02133ACC)) >> 4; hdr[3] = rdS(JA(0x02133AD0)) >> 4; hdr[4] = rdS(JA(0x02133B40)) >> 4;
             // Addendum 75: player = the candidate struct (0x0213F880 stages, 0x0213F928 tutorial) whose position lies near the game camera; else camera centre
-            s32 ccx = rdS(0x02133ACC) >> 12, ccy = rdS(0x02133AD0) >> 12; s32 px_ = ccx + 128, py_ = ccy + 112;
-            u32 pS_ = 0; for (u32 n_ = 0x0213F7E4; n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) {   /* Addendum 83: 0x02009C24 = the boss-arena player task (same struct) */ pS_ = w_; break; } }   // Addendum 79: player task slot varies
-            for (u32 pl : {pS_, (u32)rdS(0x0213F880), (u32)rdS(0x0213F928)}) { if (!inRam9(pl)) continue;
+            s32 ccx = rdS(JA(0x02133ACC)) >> 12, ccy = rdS(JA(0x02133AD0)) >> 12; s32 px_ = ccx + 128, py_ = ccy + 112;
+            u32 pS_ = 0; for (u32 n_ = JA(0x0213F7E4); n_ < kSraTaskEnd; n_ += 0x1C) if ((u32)rdS(n_ + 8) == 0x02009AF8 || (u32)rdS(n_ + 8) == 0x02009C24) { u32 w_ = (u32)rdS(n_ + 0x10); if (inRam9(w_) && (u32)rdS(w_ + 0x10) == 0x5544 && (u32)rdS(w_ + 0x14) == 0x804) {   /* Addendum 83: 0x02009C24 = the boss-arena player task (same struct) */ pS_ = w_; break; } }   // Addendum 79: player task slot varies
+            for (u32 pl : {pS_, (u32)rdS(JA(0x0213F880)), (u32)rdS(JA(0x0213F928))}) { if (!inRam9(pl)) continue;
                 s32 x_ = rdS(pl + 0x64) >> 12, y_ = rdS(pl + 0x68) >> 12;
                 if (x_ > ccx - 64 && x_ < ccx + 320 && y_ > ccy - 300 && y_ < ccy + 500) { px_ = x_; py_ = y_; break; } }
             hdr[20] = px_ * 256; hdr[21] = py_ * 256;
-            hdr[18] = 0; hdr[22] = (s32)sraPF; hdr[23] = *(s16*)(nds.MainRAM + (0x02133B36 - 0x02000000));   /* m201: the level's water row */ hdr[26] = sraSuper; hdr[31] = gSraModelSwap ? 1 : 0; hdr[27] = 0; hdr[28] = nds.MainRAM[0x02139458 - 0x02000000] == 1;   /* Addendum 79: Blaze (G+4) -> Burning Blaze recolour */
+            hdr[18] = 0; hdr[22] = (s32)sraPF; hdr[23] = *(s16*)(nds.MainRAM + (JA(0x02133B36) - 0x02000000));   /* m201: the level's water row */ hdr[26] = sraSuper; hdr[31] = gSraModelSwap ? 1 : 0; hdr[27] = 0; hdr[28] = nds.MainRAM[JA(0x02139458) - 0x02000000] == 1;   /* Addendum 79: Blaze (G+4) -> Burning Blaze recolour */
             hdr[19] = sraView ? 1 + 2 * (getenv("SR_A_HALF") ? atoi(getenv("SR_A_HALF")) : 0) : 0;
             memset(&hdr[16], 0, 8); memcpy(&hdr[16], sraTag, 8);
         }
         if (isColors) {   // Addendum 90: Colors header (20.12 -> 24.8): cameras engine A X/Y, engine B Y; player; tag
-            auto rdC = [&](u32 a) -> s32 { return *(s32*)(nds.MainRAM + (mo9(a) & ~3u)); };   /* m191: extended RAM too */ const u32 CB = 0x02163EC4;
+            auto rdC = [&](u32 a) -> s32 { return *(s32*)(nds.MainRAM + (mo9(a) & ~3u)); };   /* m191: extended RAM too */ const u32 CB = JA(0x02163EC4);
             hdr[2] = rdC(CB + 0x2C) >> 4; hdr[3] = rdC(CB + 0x30) >> 4; hdr[4] = rdC(CB + 0x38) >> 4;
-            u32 PO = (u32)rdC(0x02120850); bool pv_ = PO >= 0x02000000 && PO < 0x023FFF00;   // player object (pointer 0x02120850; object X/Y at +0x44/+0x48, 20.12)
-            s32 ccx = rdC(CB + 0x2C) >> 12, ccy = rdC(CB + 0x30) >> 12, px_ = pv_ ? rdC(PO + 0x44) >> 12 : rdC(0x0212A340) >> 12, py_ = pv_ ? rdC(PO + 0x48) >> 12 : rdC(0x0212A344) >> 12;
+            u32 PO = (u32)rdC(JA(0x02120850)); bool pv_ = PO >= 0x02000000 && PO < 0x023FFF00;   // player object (pointer 0x02120850; object X/Y at +0x44/+0x48, 20.12)
+            s32 ccx = rdC(CB + 0x2C) >> 12, ccy = rdC(CB + 0x30) >> 12, px_ = pv_ ? rdC(PO + 0x44) >> 12 : rdC(JA(0x0212A340)) >> 12, py_ = pv_ ? rdC(PO + 0x48) >> 12 : rdC(JA(0x0212A344)) >> 12;
             if (!(px_ > ccx - 64 && px_ < ccx + 320 && py_ > ccy - 300 && py_ < ccy + 500)) { px_ = ccx + 128; py_ = ccy + 96; }
             if (getenv("SR_PLLOG") && i % 10 == 0) fprintf(stderr, "PLLOG f%d P=%08x obj=%d,%d cam=%d,%d used=%d,%d upd=%08x\n", i, PO, pv_ ? rdC(PO + 0x44) >> 12 : 0, pv_ ? rdC(PO + 0x48) >> 12 : 0, ccx, ccy, px_, py_, pv_ ? (u32)rdC(PO + 0x0C) : 0);   // debug
             hdr[20] = px_ * 256; hdr[21] = py_ * 256;
-            hdr[18] = *(u16*)(nds.MainRAM + (0x02120124 - 0x02000000)); hdr[22] = 0; hdr[23] = pv_ ? *(s16*)(nds.MainRAM + (PO + 0x6F6 - 0x02000000)) : 0;   /* rings: player +0x6F6 (s16; +0x6F8 total; add routine 0x020197EC) */ hdr[26] = colSuper; hdr[27] = 0; hdr[28] = 0;
+            hdr[18] = *(u16*)(nds.MainRAM + (JA(0x02120124) - 0x02000000)); hdr[22] = 0; hdr[23] = pv_ ? *(s16*)(nds.MainRAM + (PO + 0x6F6 - 0x02000000)) : 0;   /* rings: player +0x6F6 (s16; +0x6F8 total; add routine 0x020197EC) */ hdr[26] = colSuper; hdr[27] = 0; hdr[28] = 0;
             hdr[19] = colView ? 1 + 2 * (getenv("SR_A_HALF") ? atoi(getenv("SR_A_HALF")) : 0) : 0;
             memset(&hdr[16], 0, 8); memcpy(&hdr[16], colTag, 8);
         }
@@ -2354,6 +2376,7 @@ int main(int argc, char** argv)
         { static const bool nm_ = getenv("SR_SRA_NOSUPERMODEL") != nullptr || getenv("SR_NOSUPERMODEL") != nullptr;   // m274: bit 1 = a Super model file is loaded for this character (the
           if (!nm_ && (isRush || isSRA || isColors)) { SrSuperBlob* b_ = srBlobs(isSRA ? 0 : isColors ? 2 : 1); const int c_ = (hdr[28] == 1 && !isColors) ? 1 : 0; if (b_[c_].ok) hdr[31] |= 2; } }   //  compositor keeps the old masks off while the swap is on its way)
         hdr[29] = (s32)((u32)std::min<u64>(1000, melonDS::TraceOracle::IdleCycles * 1000 / ((u64)560736 << nds.ARM9ClockShift)) | (nds.ARM9ClockShift == 2 ? 0x10000 : 0));
+        { static const bool pl_ = srDevEnv("SR_COL_PALOG") != nullptr; if (pl_ && i % 30 == 0) { fprintf(stderr, "PALOG f%d", i); for (int e_ = 0; e_ < 2; e_++) { auto& U_ = e_ ? nds.GPU.GPU2D_B : nds.GPU.GPU2D_A; fprintf(stderr, " | %c dc %08x pa %d,%d pd %d,%d ref %d", e_ ? 'B' : 'A', U_.DispCnt, U_.BGRotA[0], U_.BGRotA[1], U_.BGRotD[0], U_.BGRotD[1], (int)U_.BGXRef[0] >> 8); } fprintf(stderr, "\n"); } }   // debug (m316)
         { u32 sq_ = 0;   // m292: bit 28 / 29 = engine A / B shows a squeezed world (Colors: BG2 / BG3 affine pa = 340, or affine sprites with pa = 340)
           for (int e_ = 0; e_ < 2; e_++) { melonDS::GPU2D& U_ = e_ ? nds.GPU.GPU2D_B : nds.GPU.GPU2D_A; const u32 dc_ = U_.DispCnt; bool sqz_ = false; const int md_ = dc_ & 7;
               for (int b_ = 0; b_ < 2 && !sqz_; b_++) { const bool aff_ = (b_ == 0) ? (md_ >= 2 && md_ <= 5) : (md_ >= 1 && md_ <= 5); if (aff_ && (dc_ & (0x400u << b_)) && U_.BGRotA[b_] == 340) sqz_ = true; }
@@ -2363,6 +2386,7 @@ int main(int argc, char** argv)
               if (sqz_) sq_ |= 1u << (28 + e_); }
           { const s32* P_ = nds.GPU.GPU3D.ProjMatrix; const double a_ = std::abs((double)P_[0]), b_ = std::abs((double)P_[5]);   // bit 30: the 3D projection is squeezed (x scale / y scale ~ 192 / 340, not 192 / 256)
             if (a_ > 0 && b_ > 0 && a_ / b_ < 0.66) sq_ |= 1u << 30; if (getenv("SR_PROJLOG")) fprintf(stderr, "PROJ f%d %.4f\n", i, b_ > 0 ? a_ / b_ : -1.0); }
+          if (isColors && gColPa == 256) sq_ |= 1u << 31;   // m316: bit 31 = Colors stages at 1:1 (the original ROM)
           hdr[29] |= (s32)sq_; }
         hdr[29] |= (s32)(((u32)std::min(15, std::max(0, i - gP2DoneF[0])) << 20) | ((u32)std::min(15, std::max(0, i - gP2DoneF[1])) << 24));   // m212: age (frames) of each engine's sprite list (stale list after a lag frame)   // Addendum 102: ARM9 idle per mille this frame, bit 16 = 2x clock (all games)
         hdr[30] = ((full || (isColors && colBossNow) || rushFinal) ? 1 : 0) | ((full && melonDS::TraceOracle::SkipBG) ? 2 : 0);   // bit 1 (Addendum 117): the full worker skipped its picture (the RGB sent is blank)   // Addendum 108: bit 0 = the RGB screens follow this frame (always with SR_FULLFRAME; Colors boss arenas in every worker)
@@ -2380,15 +2404,15 @@ int main(int argc, char** argv)
             if (s6_ && !was6_) { for (int k = 0; k < 4; k++) bgAt_[k] = nds.GPU.GPU2D_A.BGCnt[k]; res_ = false; }
             if (s6_ && !res_) { for (int k = 0; k < 4; k++) if (nds.GPU.GPU2D_A.BGCnt[k] != bgAt_[k]) res_ = true; }
             if (!s6_) res_ = false; was6_ = s6_; if (res_) hdr[30] |= 32; } }
-        if (!isSRA && !isColors && getenv("SR_R1PALLOG")) { static bool r1pl_ = false; if (!r1pl_ && *(u32*)(nds.MainRAM + (0x0206CCCC - 0x02000000)) == 0xe92d4070u) { r1pl_ = true; fprintf(stderr, "R1PALLOG on\n");   // debug (m201): Rush 1 palette table full
-                melonDS::TraceOracle::SetPcCallback(0x0206CD90, [](u32* R, u32) { if ((s32)R[0] >= (s32)R[1]) fprintf(stderr, "R1PALFULL f%d id %04x\n", gFrameI, R[2] & 0xFFFF); else if (getenv("SR_R1PALLOG")[0] == 50) fprintf(stderr, "R1PALNEW f%d slot %d id %04x\n", gFrameI, R[0], R[2] & 0xFFFF); }); } }
+        if (!isSRA && !isColors && getenv("SR_R1PALLOG")) { static bool r1pl_ = false; if (!r1pl_ && *(u32*)(nds.MainRAM + (JA(0x0206CCCC) - 0x02000000)) == 0xe92d4070u) { r1pl_ = true; fprintf(stderr, "R1PALLOG on\n");   // debug (m201): Rush 1 palette table full
+                melonDS::TraceOracle::SetPcCallback(JA(0x0206CD90), [](u32* R, u32) { if ((s32)R[0] >= (s32)R[1]) fprintf(stderr, "R1PALFULL f%d id %04x\n", gFrameI, R[2] & 0xFFFF); else if (getenv("SR_R1PALLOG")[0] == 50) fprintf(stderr, "R1PALNEW f%d slot %d id %04x\n", gFrameI, R[0], R[2] & 0xFFFF); }); } }
         { // m201: bit 6 = Rush 1 act-clear tally on screen (story-mode state from the user's state 372e74cd: 1 / 0 in play and menus, 2 / 1 on the tally).
           // m267 (user state f4258052: Level Select, a zone beaten, the story cut-scenes, then the next act): those bytes stay 2 / 1 through the whole act,
           // so the compositor drew every sprite as the 2x tally (rings and objects moved / scaled, only full-width rows left in place). Now the tally
           // counts only when the bytes turned 2 / 1 during this stage (they were seen otherwise after its start); a stage (DispCnt mode 5) entered with them
           // already set never shows the 2x tally. SR_R1_TALLY201=1: the m201 test.
           static bool sawOff_ = false; static const bool old_ = getenv("SR_R1_TALLY201") != nullptr;
-          const bool t_ = !isSRA && !isColors && nds.MainRAM[0x0207D1D8 - 0x02000000] == 2 && nds.MainRAM[0x0207D1AF - 0x02000000] == 1;
+          const bool t_ = !isSRA && !isColors && nds.MainRAM[JA(0x0207D1D8) - 0x02000000] == 2 && nds.MainRAM[JA(0x0207D1AF) - 0x02000000] == 1;
           const bool stg_ = (nds.GPU.GPU2D_A.DispCnt & 7) == 5;
           if (!stg_) sawOff_ = false; else if (!t_) sawOff_ = true;
           { static u32 ld_ = 0; if (ld_ != gStateLoads) { ld_ = gStateLoads; sawOff_ = false; } }   // a state load: as a new stage (the bytes are judged from here on)
@@ -2397,7 +2421,7 @@ int main(int argc, char** argv)
           // m267 (own test: teleport to the goal on that path): the tally then never turns the bytes on (they already are), so the tally showed at 1x.
           // The game's current task word 0x0207D19C holds the results task 0x022A87A0 for the whole tally (Leaf Storm 1 Sonic / Blaze, Water Palace 1
           // from Level Select and on the story path; 0x02250600 in play): that counts too.
-          const bool task_ = *(u32*)(nds.MainRAM + (0x0207D19C - 0x02000000)) == 0x022A87A0u;
+          const bool task_ = *(u32*)(nds.MainRAM + (JA(0x0207D19C) - 0x02000000)) == 0x022A87A0u;
           // m269 (user state 537f6110: Blaze story, boss beaten, long cut-scene, Huge Crisis 1 broken again): the cut-scenes run in DispCnt mode 5 too and
           // move the bytes, so 'turned on during the stage' was already true when the act began with them set. The results task is the only test now: it is
           // never the task in play. SR_R1_TALLY267=1: the m267 / m268 rule.
@@ -2405,9 +2429,9 @@ int main(int argc, char** argv)
           const bool on6_ = old_ ? t_ : t267_ ? (t_ && (sawOff_ || task_)) : (t_ && task_);
           if (on6_) hdr[30] |= 64;
           { static int pv_ = -1; const int cur_ = (t_ ? 1 : 0) | (sawOff_ ? 2 : 0) | (stg_ ? 4 : 0) | (task_ ? 8 : 0); if (getenv("SR_TALLYLOG") && cur_ != pv_) fprintf(stderr, "TALLYST f%d t %d sawOff %d stage %d -> bit6 %d\n", i, (int)t_, (int)sawOff_, (int)stg_, (int)on6_); pv_ = cur_; } }
-        if (getenv("SR_TALLYBYTES") && i % atoi(getenv("SR_TALLYBYTES")) == 0) { fprintf(stderr, "TALLYB f%d d1d8 %u d1af %u |", i, nds.MainRAM[0x0207D1D8 - 0x02000000], nds.MainRAM[0x0207D1AF - 0x02000000]); for (u32 a_ = 0x0207D1A0; a_ < 0x0207D1F0; a_++) fprintf(stderr, " %02x", nds.MainRAM[a_ - 0x02000000]); fprintf(stderr, "\n"); }   // m267 debug   // m201: bit 6 = Rush 1 act-clear tally on screen (story-mode state from the user's state 372e74cd: 1 / 0 in play and menus)
+        if (getenv("SR_TALLYBYTES") && i % atoi(getenv("SR_TALLYBYTES")) == 0) { fprintf(stderr, "TALLYB f%d d1d8 %u d1af %u |", i, nds.MainRAM[JA(0x0207D1D8) - 0x02000000], nds.MainRAM[JA(0x0207D1AF) - 0x02000000]); for (u32 a_ = JA(0x0207D1A0); a_ < JA(0x0207D1F0); a_++) fprintf(stderr, " %02x", nds.MainRAM[a_ - 0x02000000]); fprintf(stderr, "\n"); }   // m267 debug   // m201: bit 6 = Rush 1 act-clear tally on screen (story-mode state from the user's state 372e74cd: 1 / 0 in play and menus)
         if (!isSRA && !isColors && *(u32*)(nds.MainRAM + (0x0236AC60 - 0x02000000)) != 0) hdr[30] |= 128;   // m242: bit 7 = Rush 1 camera target set (a player exists: 0 in the menus / character select)
-        if (isSRA) hdr[30] |= (gSraPl ? 128 : 0) | ((s32)(*(u16*)(nds.MainRAM + (0x021395D0 - 0x02000000)) & 0xFF) << 8);   // m224: bits 8-15 = Rush Adventure scene (scene manager u16 0x021395D0: 10 arena load / card, 13 / 14 arena, 15 results, 17 Extra boss, 29 Stage Select)   // m224: bit 7 = Rush Adventure player present (the stage tag stays the last stage's in the menus: a boss tag there is not an arena)
+        if (isSRA) hdr[30] |= (gSraPl ? 128 : 0) | ((s32)(*(u16*)(nds.MainRAM + (JA(0x021395D0) - 0x02000000)) & 0xFF) << 8);   // m224: bits 8-15 = Rush Adventure scene (scene manager u16 0x021395D0: 10 arena load / card, 13 / 14 arena, 15 results, 17 Extra boss, 29 Stage Select)   // m224: bit 7 = Rush Adventure player present (the stage tag stays the last stage's in the menus: a boss tag there is not an arena)
         { static const bool lx_ = getenv("SR_LAYEXP_OFF") == nullptr; bool any_ = false; for (int l_ = 0; l_ < 192 && !any_; l_++) any_ = melonDS::TraceOracle::LayLine[0][l_] || melonDS::TraceOracle::LayLine[1][l_];
           if (lx_ && (hdr[30] & 1) && !(hdr[30] & 2) && any_) hdr[30] |= 0x10000;   // m249: bit 16 = per-screen picture without 3D + 3D-visible mask follow (menus: engine A shows 3D)
           melonDS::TraceOracle::LayExpOn = lx_ && (hdr[30] & 1) && !melonDS::TraceOracle::SkipBG; }   //  next frame: only while this worker's picture is used

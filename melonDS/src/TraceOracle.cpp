@@ -170,7 +170,7 @@ void FlushScroll()
 
 void SetHookDelta(s32 d) { for (auto& k : regAdds) k.d = d; }
 void SetHookDeltaAt(u32 pc, u32 reg, s32 d) { SetHookDeltaAtCond(pc, reg, d, 0); }
-u32 ArtOvfLine = 0; u32 ArtOvf[2] = {0, 0}; bool ArtPlainReq = false; bool ArtBossTag = false; bool ArtPlainDS = false; int ArtWBoss = 340; int ArtW = 340; bool ArtOn = false; u32 ArtU[2][192*ARTMAXW]; u8 ArtLine[2][192]; u8 ArtSqE[2] = {0, 0}; bool ArtPassOn = false; u8 ArtBD[256]; u32 ArtUnd[2][192*ARTMAXW]; u8 ArtHasU[2]; bool ArtBoss = false; u8 Art3D[256]; u8 ArtM[2][192*ARTMAXW]; int ArtPassK = 0;   // m294: Colors screens at art width (340 columns)
+u32 ArtOvfLine = 0; u32 ArtOvf[2] = {0, 0}; bool ArtPlainReq = false; bool ArtBossTag = false; bool ArtPlainDS = false; int ArtWBoss = 256; int ArtWW = 256; int ArtW = 256; bool ArtOn = false; u32 ArtU[2][192*ARTMAXW]; u8 ArtLine[2][192]; u8 ArtSqE[2] = {0, 0}; bool ArtPassOn = false; u8 ArtBD[256]; u32 ArtUnd[2][192*ARTMAXW]; u8 ArtHasU[2]; bool ArtBoss = false; u8 Art3D[256]; u8 ArtM[2][192*ARTMAXW]; int ArtPassK = 0;   // m294: Colors screens at art width (340 columns)
 bool LayExpOn = false; u32 LayU[2][192*256]; u8 LayM[2][192*256]; u8 LayLine[2][192];   // m249
 bool HooksOff = false; u32 HookSkipR4 = 0;   // Addendum 98: hooks with flag 0x8000 are skipped when R4 == HookSkipR4 (Colors: the player's own sprite struct)   // wideworker (Addendum 66): set for games other than Sonic Rush: no register hooks at all
 static bool HookRangeSkip(u32 pc) {   // debug (m249): SR_HOOK_SKIP=lo:hi[,lo:hi...] (hex) skips the register hooks at those PCs; SR_HOOK_LIST=1 prints each new hook PC once

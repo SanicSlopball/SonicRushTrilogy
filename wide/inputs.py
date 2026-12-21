@@ -19,6 +19,7 @@ def pad_keys(buttons, lx=0.0, ly=0.0, ltrig=0.0, rtrig=0.0):
     if rtrig > 0.5: k.add('R')
     return ''.join(sorted(k))
 
+COL_WW = 256   # m316: Colors: art columns the DS screen shows (256: the original game; 340: a zoom-out patched ROM)
 def mouse_to_touch(pos, geom, frame_w, W):
     """Map a window mouse position to a DS touch word (0x10000 | y << 8 | x) or 0 if not over the touchscreen.
     geom = (offx, offy, k): where the frame sits in the window. frame_w == 256 means a menu frame (256 x 384, bottom screen = rows 192..383);
@@ -30,7 +31,7 @@ def mouse_to_touch(pos, geom, frame_w, W):
         sx, sy = cx * 256.0 / -frame_w, cy                            #  (340 art columns show the 256 DS columns)
     elif frame_w == -512: sx, sy = cx - 256, cy                     # menus side by side: bottom (touch) screen is the right half
     elif -768 <= frame_w < -340:                                    # m308: wide arena screens: the 340 DS-view columns centred
-        sx, sy = (cx - (-frame_w - 340) // 2) * 256.0 / 340, cy     # (m315: after the -512 side-by-side case, which this range swallowed:
+        sx, sy = (cx - (-frame_w - COL_WW) // 2) * 256.0 / COL_WW, cy   # (m315: after the -512 side-by-side case, which this range swallowed:
                                                                     #  touch on the right screen was off - Rush 1 special stage)
     elif frame_w == 256: sx, sy = cx, cy - 192
     else: sx, sy = cx - (W - 256) // 2, cy - 272

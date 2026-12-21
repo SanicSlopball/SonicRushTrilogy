@@ -175,6 +175,8 @@ every build; they need a core rebuild to compile out.
 | `SR_LAY_NOFALLBACK` | wideplay.py | m249: screens without exported live 3D stay 1x (no old matching) |
 | `SR_LAY_READBACK` | wideplay.py | m249: menu hi-res frames read back even in the direct window |
 | `SR_LAY_RECHECK` | wideplay.py | m249: frames between checks of which 3D list a menu screen shows (default 120) |
+| `SR_COL_PA=256/340` | wideworker.cpp | m316: force Colors' stage scale (default: read from the game) |
+| `SR_COL_RETAILHUD_OFF=1` | wideplay.py | m316: old HUD layout on the original Colors ROM |
 | `SR_LANG=N` | wideworker.cpp / wideplay.py | m315: DS firmware language at boot (1 English, 2 French, 3 German, 4 Italian, 5 Spanish; F1 'Language', settings.json 'lang') |
 | `SR_LANG_ROW=1` | wideplay.py | m315: show the F1 'Language' row for any ROM region (normally US / European ROMs only) |
 | `SR_LUT_SLOW=1` | wideplay.py | m315: old per-step colour-function lookup on brightened menu / cut-scene 3D (fades stuttered) |
@@ -872,3 +874,5 @@ every build; they need a core rebuild to compile out.
 | `SR_WSYNCLOG` | wideplay.py:2606 |  |
 | `SR_X2LOG` | wideplay.py:4131 |  |
 | `SR_Z6LOG` | wideplay.py:2232 |  |
+| `SR_ROM_JP` | wideworker.cpp | m316: set by workerlib for the Japanese Sonic Colors (address shifts, JA()) |
+| `SR_ARENA_MATCHSPR=1` | wideplay.py | m316: old arena side-fill match (sprites included) |

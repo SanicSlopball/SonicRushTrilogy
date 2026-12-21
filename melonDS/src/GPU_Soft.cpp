@@ -152,9 +152,9 @@ void SoftRenderer::DrawScanline(u32 line)
             TraceOracle::ArtLine[0][line] = TraceOracle::ArtLine[1][line] = 0; bool done_[2] = {false, false}; if (line == 0) TraceOracle::ArtHasU[0] = TraceOracle::ArtHasU[1] = 0;
             // m308: art width of this frame (latched at line 0): 340, or TraceOracle::ArtWBoss (684 = 16:9 stacked) in a boss arena (engine A shows VRAM while capturing)
             if (line == 0) { TraceOracle::ArtOvf[0] = TraceOracle::ArtOvf[1] = 0; }
-            if (line == 0) { const bool ar_ = ((GPU.GPU2D_A.DispCnt >> 16) & 3) == 2 && (GPU.CaptureCnt & (1u << 31)); TraceOracle::ArtW = ar_ ? std::max(340, std::min(TraceOracle::ARTMAXW, TraceOracle::ArtWBoss)) : 340;
+            if (line == 0) { const bool ar_ = ((GPU.GPU2D_A.DispCnt >> 16) & 3) == 2 && (GPU.CaptureCnt & (1u << 31)); TraceOracle::ArtW = ar_ ? std::max(TraceOracle::ArtWW, std::min(TraceOracle::ARTMAXW, TraceOracle::ArtWBoss)) : TraceOracle::ArtWW;
               TraceOracle::ArtPlainDS = TraceOracle::ArtPlainReq && !(ar_ && TraceOracle::ArtBossTag); }   // m310: menus / results / cut-scenes: plain sprites at their DS place (UI), only the squeezed content unsqueezed
-            const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - 340) / 2, MG_ = (AW_ - 256) / 2, NP_ = (AW_ + 255) / 256;
+            const int AW_ = TraceOracle::ArtW, EX_ = (AW_ - TraceOracle::ArtWW) / 2, MG_ = (AW_ - 256) / 2, NP_ = (AW_ + 255) / 256;
             for (int e_ = 0; e_ < 2; e_++) {
                 int scr_ = (e_ == 0) ? (GPU.ScreenSwap ? 0 : 1) : (GPU.ScreenSwap ? 1 : 0);
                 // engine A showing VRAM (Colors boss arenas: 3D on both screens by display capture): what it draws now is captured into the bank
@@ -171,7 +171,7 @@ void SoftRenderer::DrawScanline(u32 line)
                 u32* real3d_ = Output3D; static u32 rem3d_[256]; u32 t_[256]; u32* out_ = &TraceOracle::ArtU[scr_][line * AW_];
                 static const bool bdx_ = getenv("SR_ART_NOEXT") == nullptr;   // m299: the backdrop continues too (SR_ART_NOEXT=1: black sides on menus)
                 for (int k_ = 0; k_ < NP_; k_++) {
-                    if (e_ == 0 && real3d_) { for (int i = 0; i < 256; i++) { const int a_ = 256 * k_ + i - EX_; rem3d_[i] = real3d_[std::max(0, std::min(255, (std::max(0, std::min(a_, 339)) * 256) / 340))]; } Output3D = rem3d_; }
+                    if (e_ == 0 && real3d_) { for (int i = 0; i < 256; i++) { const int a_ = 256 * k_ + i - EX_; rem3d_[i] = real3d_[std::max(0, std::min(255, (std::max(0, std::min(a_, TraceOracle::ArtWW - 1)) * 256) / TraceOracle::ArtWW))]; } Output3D = rem3d_; }
                     TraceOracle::ArtOvfLine = 0; R_->ArtScanline(line, k_); TraceOracle::ArtOvf[scr_] += TraceOracle::ArtOvfLine;   // m310
                     if (e_ == 0) DrawScanlineA(line, t_); else DrawScanlineB(line, t_);
                     ExpandColor(t_);

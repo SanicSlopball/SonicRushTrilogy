@@ -10,7 +10,7 @@ class GPU;
 class NDS;
 namespace TraceOracle
 {
-constexpr int ARTMAXW = 768; extern u32 ArtOvfLine; extern u32 ArtOvf[2]; extern bool ArtPlainReq; extern bool ArtBossTag; extern bool ArtPlainDS; extern int ArtWBoss; extern int ArtW; extern bool ArtOn; extern u32 ArtU[2][192*ARTMAXW]; extern u8 ArtLine[2][192]; extern u8 ArtSqE[2]; extern bool ArtPassOn; extern int ArtPassK; extern u8 ArtBD[256]; extern u32 ArtUnd[2][192*ARTMAXW]; extern u8 ArtHasU[2]; extern bool ArtBoss; extern u8 Art3D[256]; extern u8 ArtM[2][192*ARTMAXW];   // m294: Colors screens at art width
+constexpr int ARTMAXW = 768; extern u32 ArtOvfLine; extern u32 ArtOvf[2]; extern bool ArtPlainReq; extern bool ArtBossTag; extern bool ArtPlainDS; extern int ArtWBoss; extern int ArtWW; extern int ArtW; extern bool ArtOn; extern u32 ArtU[2][192*ARTMAXW]; extern u8 ArtLine[2][192]; extern u8 ArtSqE[2]; extern bool ArtPassOn; extern int ArtPassK; extern u8 ArtBD[256]; extern u32 ArtUnd[2][192*ARTMAXW]; extern u8 ArtHasU[2]; extern bool ArtBoss; extern u8 Art3D[256]; extern u8 ArtM[2][192*ARTMAXW];   // m294: Colors screens at art width
 extern u16 CapObjPalHash[2][192];   /* m275: OBJ palette hash per line */
 extern u16 CapObjPalBot[2][256]; extern s16 CapObjPalLine[2];   /* m275: OBJ palette at line 191, first line it differs from line 0 (-1: none) */
 extern u16 CapLine[2][192][24];   /* per-scanline regs: BGX0-3, BGY0-3, BLDCNT, EVA|EVB<<8, EVY, MASTER_BRIGHT, BG palette sum, DISPCNT lo, BG1CNT, BG2CNT */
