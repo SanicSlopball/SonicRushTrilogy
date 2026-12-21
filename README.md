@@ -1,4 +1,3 @@
-# SonicRushWide: Rush Widescreen Trilogy
 
 SonicRushWide is a native 16:9 widescreen wrapper for the three Nintendo DS "Rush" games:
 
@@ -16,6 +15,7 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
 
 ## Features
 
+<<<<<<< HEAD
 - **True widescreen in stages and bosses.** Every game gets a full 16:9 view. Objects past the DS screen edge stay alive and visible,
   and the DS 128-sprite limit is lifted.
 - **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and
@@ -29,6 +29,18 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
 - **Menus, cut-scenes and special stages** show the two DS screens side by side (or stacked) at their own aspect ratio. The mouse
   acts as the stylus on the touch screen.
 - **Save states, a launcher and gamepad support.**
+=======
+- **True widescreen in stages.** Every game gets a 16:9 view. Objects past the DS screen edge stay alive and visible, and the DS
+  128-sprite limit is lifted.
+- **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. Menus, cut-scenes and results screens are included.
+- **HUD moved to the corners** of the wide view.
+- **Widescreen bosses.** In Sonic Rush and Rush Adventure, the boss takes up the full screen in a 16:9 setup. In rare cases, the screen will flip between the view of the upper and lower screens in Rush Adventure as necessary, when Sonic moves between them. In Sonic Colors, Both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own
+  files. Toggle it in F2; it is on by default in Colors, has to be toggled on in Rush Adventure (off by default), and is the only default mode in Sonic Rush.
+- **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your ROM
+  the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
+- **Menus and the touch screen** are shown as the DS screens at their own aspect ratio, and the mouse acts as the stylus.
+- **Save states, press f5 to save, f9 to load the save, a launcher and gamepad support.**
+>>>>>>> 6866f05514699d8d42e94797d98b96084d8c99d6
 
 ## Requirements
 
@@ -70,6 +82,7 @@ few extra seconds while its Super models are built from your ROM.
 ## Options
 
 **Graphics (F1)**
+<<<<<<< HEAD
 
 | Option | Choices |
 |---|---|
@@ -81,6 +94,12 @@ few extra seconds while its Super models are built from your ROM.
 | 3D resolution | Off (DS 3D) / 2x / 3x / 4x (4K) |
 | Display path | Direct OpenGL (default) / Compatible (SDL) |
 | Language (US and European ROMs) | English / Français / Deutsch / Italiano / Español |
+=======
+- *3D resolution*: Off / 2x / 3x / 4x. Restart the game after changing it. Enabled within the F1 menu's settings.
+- *Display path*: Direct OpenGL (the default) or Compatible. If Direct OpenGL fails to start, the next start falls back to Compatible.
+
+**Cheats (F2)**: level select, unlimited rings and lives, Super forms, unlock all 7 emeralds.
+>>>>>>> 6866f05514699d8d42e94797d98b96084d8c99d6
 
 3D resolution, Display path and Language are marked **Restart Required**: they apply the next time the game starts. If Direct
 OpenGL fails to start, the next start falls back to Compatible by itself. Language sets the DS system language, which the game uses
