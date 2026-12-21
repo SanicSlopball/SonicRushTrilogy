@@ -20,10 +20,9 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
 - **True widescreen in stages and bosses.** Every game gets a full 16:9 view. Objects past the DS screen edge stay alive and visible,
   and the DS 128-sprite limit is lifted.
 - **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and
-  results screens.
+  results screens. (Restart required when changing resolution scale in the F1 settings menu)
 - **HUD in the corners** of the wide view.
-- **Sonic Colors widescreen bosses.** Both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's
-  own files. Toggle it in F2; it is on by default.
+- **Widescreen Bosses for the 3 games.** In Sonic Rush the main boss screen becomes the default screen, while the boss health is visible when pausing. In Rush Adventure, you need to enable Widescreen Bosses from the F2 menu for this feature. In Sonic Colors, both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own files. Like Rush Adventure, toggle it in F2; it is on by default.
 - **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your
   ROM the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
 - **Language choice** for US and European ROMs (F1).
@@ -31,16 +30,18 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
   acts as the stylus on the touch screen.
 - **Save states, a launcher and gamepad support.**
 =======
-- **True widescreen in stages.** Every game gets a 16:9 view. Objects past the DS screen edge stay alive and visible, and the DS
-  128-sprite limit is lifted.
-- **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. Menus, cut-scenes and results screens are included.
-- **HUD moved to the corners** of the wide view.
-- **Widescreen bosses.** In Sonic Rush and Rush Adventure, the boss takes up the full screen in a 16:9 setup. In rare cases, the screen will flip between the view of the upper and lower screens in Rush Adventure as necessary, when Sonic moves between them. In Sonic Colors, Both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own
-  files. Toggle it in F2; it is on by default in Colors, has to be toggled on in Rush Adventure (off by default), and is the only default mode in Sonic Rush.
-- **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your ROM
-  the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
-- **Menus and the touch screen** are shown as the DS screens at their own aspect ratio, and the mouse acts as the stylus.
-- **Save states, press f5 to save, f9 to load the save, a launcher and gamepad support.**
+- **True widescreen in stages and bosses.** Every game gets a full 16:9 view. Objects past the DS screen edge stay alive and visible,
+  and the DS 128-sprite limit is lifted.
+- **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and
+  results screens. (Restart required when changing resolution scale in the F1 settings menu)
+- **HUD in the corners** of the wide view.
+- **Widescreen Bosses for the 3 games.** In Sonic Rush the main boss screen becomes the default screen, while the boss health is visible when pausing. In Rush Adventure, you need to enable Widescreen Bosses from the F2 menu for this feature. In Sonic Colors, both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own files. Like Rush Adventure, toggle it in F2; it is on by default.
+- **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your
+  ROM the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
+- **Language choice** for US and European ROMs (F1).
+- **Menus, cut-scenes and special stages** show the two DS screens side by side (or stacked) at their own aspect ratio. The mouse
+  acts as the stylus on the touch screen.
+- **Save states, a launcher and gamepad support.**
 >>>>>>> 6866f05514699d8d42e94797d98b96084d8c99d6
 
 ## Requirements
