@@ -1182,6 +1182,9 @@ int main(int argc, char** argv)
     // Cartridge save: every worker loads the same .sav (identical start state); only the worker with SR_SAVE_WRITE writes changes back.
     const char* savePath = getenv("SR_SAVE"); const bool saveWrite = getenv("SR_SAVE_WRITE") != nullptr; std::vector<u8> saveSnap;
     if (savePath) { std::ifstream sf(savePath, std::ios::binary); if (sf) { std::vector<u8> sd((std::istreambuf_iterator<char>(sf)), {}); if (!sd.empty()) nds.SetNDSSave(sd.data(), (u32)sd.size()); fprintf(stderr, "save loaded: %zu bytes\n", sd.size()); } }
+    if (const char* lg_ = getenv("SR_LANG")) { int v_ = atoi(lg_); if (v_ >= 0 && v_ <= 5) {   // m315 (user: European / US ROMs - the F1 'Language'): the DS system
+        auto& fw_ = nds.GetFirmware(); auto& ud_ = fw_.GetEffectiveUserData();                           //  language in the firmware user settings, which the games read at boot
+        ud_.Settings = (u16)((ud_.Settings & ~7u) | (u16)v_); fw_.UpdateChecksums(); fprintf(stderr, "firmware language %d\n", v_); } }
     nds.Reset(); nds.SetupDirectBoot(argv[1]); fprintf(stderr,"reset+boot ok\n"); nds.Start(); fprintf(stderr,"started\n");
     int frames = 0; (void)frames;
     // script: hold keys from frame N until next entry

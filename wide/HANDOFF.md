@@ -1,6 +1,6 @@
-# Rush Trilogy Handoff - SonicRushWide (Rush Widescreen Trilogy), build m314
+# Rush Trilogy Handoff - SonicRushWide (Rush Widescreen Trilogy), build m315
 
-The only developer note. Full change history: `ADDENDUM_36.md` in the source zip (one addendum per build; m314 = Addendum 327).
+The only developer note. Full change history: `ADDENDUM_36.md` in the source zip (one addendum per build; m315 = Addendum 328).
 
 ## What it is
 The Rush Widescreen Trilogy: one widescreen (16:9) wrapper for all three games of the DS "Rush" trilogy - Sonic Rush (ASC), Sonic Rush Adventure
@@ -78,7 +78,11 @@ The Rush Widescreen Trilogy: one widescreen (16:9) wrapper for all three games o
 - Perf: `F3` writes wide/perf_log.txt. With the direct GL window the renderer presents on its own context, so `n3.fetch` includes the
   wait for the previous vsync'd present - stage frames at 16-17 ms are normal.
 
-## Status for the next chat (after m314)
+## Status for the next chat (after m315)
+- m315: fade stutter fixed (cached per-level brightness lookups; 1x kept-list check), F1 Language (US/EU ROMs, firmware language) and
+  'Restart Required' notes; side-by-side touch fixed (m308 regression: -512 fell in the arena range). Open: RA tutorial
+  'palette' = DS edge anti-aliasing not reproduced (outline solid; a hi-res AA pass was tried and held back, Addendum 328) + an empty
+  duplicate of Tails' dialog box mid-view in the tutorial.
 - m314 (release): no Super model blobs ship; built from the player's ROM at first start (tools/supermodel/gen.py + extract.py, packaged as
   wide/supergen; byte-identical to the old blobs). Release source zip leaves out test frame captures / example frames / the test save.
   Package step for the win build: copy tools/supermodel/{romfs,extract,gen,nsbmd,ankles,floatanim,retarget,rest,vtx,build_super,

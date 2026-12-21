@@ -4635,3 +4635,36 @@ Super run (user state, Super cheat, cv2 blocked) with an empty model folder: bui
 Release source zip: also without tools/tests/base (game frame captures), examples/boss_16x9_frames.png and tools/tests/sra_midgame.sav;
 .gitignore added (ROMs, saves, built Super models, logs, settings). SR_SUPERMODEL_NOGEN=1: no build at start. Compositor-side only.
 Still from the game in both packages: wide/pause_banner.npy (55 x 100 px template of Rush 1's PAUSE banner, used to detect the pause).
+
+## Addendum 328 (m315): fades to white stutter fixed; F1 'Language' (US / European ROMs); 'Restart Required' notes; RA tutorial / Colors special stage findings
+
+Fades (user: stutter / slowdown on fades to white between scenes, Rush Adventure and Colors). Measured on the RA opening fade (frames
+1318-1348) and Colors boot: the menu / cut-scene hi-res path (screen_hires_lay) brightens the 3D with an uploaded colour lookup per master
+brightness level. The two screens fade at different levels, so the one lookup slot was rebuilt twice every frame (46 rebuilds in one fade,
+69 in Colors' boot), each a per-pixel colour function over 262,144 entries (~7 ms here, two per frame). Now: native3d.set_lut_chan builds
+the lookup from a 256-entry channel table by broadcasting (0.3 ms) and keeps every built level (cache <= 48), so each level is built once per
+run; tables checked identical to the old ones for all 32 levels (SR_LUT_SLOW=1: old). Also from m313: the per-frame check of the kept list
+rendered the list at full 3D scale (a 4x render + readback per screen per frame, ~a third of the fade's compose time in the profile); it now
+renders at 1x and compares with the list's 1x score at the pick (SR_LAY_KEEPFULL=1: old). Checked: RA opening flicker still none (frames
+540-600 every frame, both screens); Colors boss results identical; gate unchanged (R1 9/20, Colors 7/0).
+
+F1 'Language' (user): shown for US (E) and European (P) ROMs; English / Français / Deutsch / Italiano / Español = DS firmware language
+1-5 (settings.json 'lang', SR_LANG for the workers; wideworker sets the firmware user settings' language bits before boot and updates the
+checksums). Checked on the user's US Rush Adventure: the character select reads 'Sélectionne un personnage' (2) / 'Seleccionar personaje'
+(5). Languages a ROM lacks fall back to its default. 'Restart Required' in small orange text under 3D resolution, Display path and Language
+(the '(next start)' labels dropped). Windows worker rebuilt (only the language lines changed).
+
+RA tutorial (user: Sonic's palette looks wrong; no state - reproduced with the level select, z1t index 2): the plain DS draws the 3D with
+anti-aliasing + edge marking (DISP3DCNT 0xB9): the outline pixels are blended about half with what lies behind, so thin limbs keep their
+peach. In the wide view every 3D pixel is opaque (1x worker layer: alpha 31 only) and the hi-res renderer draws the outline solid and scale
+px thick: arms / chest / muzzle read navy. Same in Plant Kingdom (not tutorial-only). A DS-style edge AA in the hi-res final pass was
+tried (edge mixed half with the pixel behind it / the 2D under it) - it matches the DS rule but changes every model's outline in all three
+games, so it is NOT in this build (native3d.cpp = m314); left for the user to decide. Also seen: in the tutorial an empty copy of Tails'
+dialog box sits mid-view (Addendum 118 left-over).
+
+Touch off-centre (user: special stages; the mouse hit the right spot in earlier builds; side-by-side, right screen; state: Rush 1 special
+stage): my m308 regression in inputs.mouse_to_touch. The Colors wide-arena range (-768 <= frame_w < -340) was tested before the side-by-side
+code -512, which it contains, so the right (touch) screen of every side-by-side screen (special stages, menus, cut-scenes, all games) was
+mapped as an arena: the right screen's centre gave DS x 224 instead of 128. -512 is tested first again. Checked in the direct-GL window
+(Xvfb) on the user's state: right screen centre / quarter / three-quarter / corner -> x 128 / 64 / 192 / (255, 191); the other frame codes map
+as before. SR_TOUCHLOG='x,y;x,y' (debug): touch geometry and the DS points for those window points every 30 frames.

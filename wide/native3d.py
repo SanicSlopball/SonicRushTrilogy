@@ -99,6 +99,21 @@ def set_super_ids(lo, hi):
     if hasattr(L, 'n3d_set_super_ids'): L.n3d_set_super_ids(ctypes.c_uint32(lo), ctypes.c_uint32(hi))
 LASTR = [None]
 TM = [[0.0] * 6]   # m150: accumulated ms per n3d_render phase: context, upload, vertices, draws, final, readback
+_LUTC = {}
+def set_lut_chan(key, table):
+    """m315 (user: stutter on fades to white): a lookup whose colour function acts on each channel alone (master brightness): built from a
+    256-entry table (uint8) by broadcasting, cached per key - no per-pixel colour function over 262,144 entries per brightness step."""
+    if _LUTK[0] == key: return
+    if _CFG[0] is None: return
+    rgba = _LUTC.get(key)
+    if rgba is None:
+        x8 = np.arange(64, dtype=np.uint32); x8 = (x8 << 2) | (x8 >> 4); t_ = np.asarray(table, np.uint8)[x8]
+        rgba = np.empty((64, 64, 64, 4), np.uint8)                       # index = b6 << 12 | g6 << 6 | r6
+        rgba[..., 0] = t_[None, None, :]; rgba[..., 1] = t_[None, :, None]; rgba[..., 2] = t_[:, None, None]; rgba[..., 3] = 255
+        if len(_LUTC) > 48: _LUTC.clear()
+        _LUTC[key] = rgba
+    lib().n3d_set_lut(np.ascontiguousarray(rgba).ctypes.data); _LUTK[0] = key
+
 def set_lut(key, fn, wide=True):
     """Upload the recolour lookup for fn (a per-pixel colour function on capture-format arrays), once per key."""
     if _LUTK[0] == key: return

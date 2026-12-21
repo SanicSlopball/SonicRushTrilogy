@@ -28,9 +28,10 @@ def mouse_to_touch(pos, geom, frame_w, W):
     cx, cy = (pos[0] - offx) / k, (pos[1] - offy) / k
     if frame_w in (-340, -256):                                     # m294: Colors stacked art-width screens: geom is the bottom screen's corner
         sx, sy = cx * 256.0 / -frame_w, cy                            #  (340 art columns show the 256 DS columns)
-    elif -768 <= frame_w < -340:                                    # m308: wide arena screens: the 340 DS-view columns centred
-        sx, sy = (cx - (-frame_w - 340) // 2) * 256.0 / 340, cy
     elif frame_w == -512: sx, sy = cx - 256, cy                     # menus side by side: bottom (touch) screen is the right half
+    elif -768 <= frame_w < -340:                                    # m308: wide arena screens: the 340 DS-view columns centred
+        sx, sy = (cx - (-frame_w - 340) // 2) * 256.0 / 340, cy     # (m315: after the -512 side-by-side case, which this range swallowed:
+                                                                    #  touch on the right screen was off - Rush 1 special stage)
     elif frame_w == 256: sx, sy = cx, cy - 192
     else: sx, sy = cx - (W - 256) // 2, cy - 272
     if 0 <= sx < 256 and 0 <= sy < 192: return 0x10000 | (int(sy) << 8) | int(sx)

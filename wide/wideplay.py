@@ -815,6 +815,19 @@ def _native_setting():   # Addendum 136: F1 menu '3D resolution' (settings.json 
     if v_ > 1: os.environ['SR_NATIVE_SCALE'] = str(v_)
     return v_
 NATIVE_SETTING = _native_setting()
+LANGS = [(1, 'English'), (2, 'Fran\u00e7ais'), (3, 'Deutsch'), (4, 'Italiano'), (5, 'Espa\u00f1ol')]   # m315: DS system language (firmware), F1 'Language'
+def _lang_setting():   # m315 (user: European / US ROMs - pick the language in F1): settings.json 'lang' (DS firmware language 1-5), applied at the next start
+    if os.environ.get('SR_LANG'): return int(os.environ['SR_LANG'])
+    try:
+        import json; v_ = int(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings.json'))).get('lang', 1) or 1)
+    except Exception: v_ = 1
+    if v_ not in dict(LANGS): v_ = 1
+    os.environ['SR_LANG'] = str(v_); return v_
+LANG_SETTING = _lang_setting()
+def _rom_region(path):   # m315: 4th letter of the game code: E (USA), P (Europe), J (Japan), ...
+    try:
+        with open(path, 'rb') as f_: return f_.read(16)[15:16].decode('ascii', 'replace')
+    except Exception: return '?'
 def _solo_setting():   # Phase 2: F1 'Engine (next start)': settings.json 'solo' true = single emulator (Rush 1 stages; experimental)
     try:
         import json
@@ -846,10 +859,11 @@ def screen_hires_lay(S, lay, cands, scale, tag):
     t0_ = time.perf_counter(); W, H = 256, 192
     st_ = _LAYK.setdefault(tag, [0, 999])
     st_[1] += 1
-    def _score(k_):                                                            # m313: how well list k explains this screen's live-3D pixels (None: too few)
-        ck_ = (id(cands[k_]), W, H, scale, 0); ce_ = _SCRC.get(ck_)
+    def _score(k_, sc_=None):                                                  # m313: how well list k explains this screen's live-3D pixels (None: too few)
+        sc_ = scale if sc_ is None else sc_                                    # (m315: the per-frame check renders at 1x: the full-scale render + readback
+        ck_ = (id(cands[k_]), W, H, sc_, 0); ce_ = _SCRC.get(ck_)               #  every frame made fades to white stutter)
         if ce_ is not None and ce_[0] is cands[k_]: n1_ = ce_[1]
-        else: n1_ = N3MOD_.render(cands[k_], W, H, scale, 0, 0); _SCRC[ck_] = (cands[k_], n1_)
+        else: n1_ = N3MOD_.render(cands[k_], W, H, sc_, 0, 0); _SCRC[ck_] = (cands[k_], n1_)
         if len(_SCRC) > 12: del _SCRC[next(iter(_SCRC))]
         a_ = ((n1_ >> 24) & 31) == 31; sel_ = a_ & (m_ > 0)
         if sel_.sum() < 16: return None
@@ -865,7 +879,7 @@ def screen_hires_lay(S, lay, cands, scale, tag):
             ok_ = ok_ | (np.abs(s3_ - al_[:, None] * r3_).max(1) <= 12)
         return float(ok_.mean())
     if (st_[1] < int(os.environ.get('SR_LAY_RECHECK', '120')) and st_[0] < len(cands) and not os.environ.get('SR_LAY_KEEP_OLD')):
-        sk_ = _score(st_[0])                                                   # m313 (user video: Rush Adventure opening, a screen flickering to the other screen's
+        sk_ = _score(st_[0], 1 if not os.environ.get('SR_LAY_KEEPFULL') else None)   # m313 (user video: Rush Adventure opening, a screen flickering to the other screen's
         if sk_ is None or sk_ < 0.6 * (st_[2] if len(st_) > 2 else 1.0): st_[1] = 999   # (well below its score when picked: Colors results' whitened 3D scores ~0.7 throughout)
         if os.environ.get('SR_LAYDBG'): print('LAYKEEP', tag, st_[0], sk_, st_[2] if len(st_) > 2 else None, file=sys.stderr)   #  shot every frame): the kept list is checked every frame; when it no longer explains the
     if st_[1] >= int(os.environ.get('SR_LAY_RECHECK', '120')) or st_[0] >= len(cands):   #  screen (screens drawn in turn, capture), the pick is made again at once
@@ -895,8 +909,9 @@ def screen_hires_lay(S, lay, cands, scale, tag):
         if os.environ.get('SR_LAYDBG'): print('LAYPICK', tag, len(cands), best_, file=sys.stderr)
         if best_ is None or best_[0] < 0.5: st_[1] = 999; return None
         st_[0] = best_[1]
-        if len(st_) < 3: st_.append(best_[0])
-        else: st_[2] = best_[0]
+        s1_ = best_[0] if os.environ.get('SR_LAY_KEEPFULL') else (_score(best_[1], 1) or best_[0])   # m315: the kept list's 1x score at the pick
+        if len(st_) < 3: st_.append(s1_)
+        else: st_[2] = s1_
     k_ = st_[0]
     if os.environ.get('SR_LAYSAVE') and _LAYK.get('_n', 0) % 20 == 0:   # debug (m253): the full-resolution 3D alone
         from PIL import Image as _I; n1_ = N3MOD_.render(cands[k_], W, H, scale, 0, 0); a_ = n1_.astype(np.uint32)
@@ -911,7 +926,11 @@ def screen_hires_lay(S, lay, cands, scale, tag):
             c = np.stack([v & 255, (v >> 8) & 255, (v >> 16) & 255], -1).astype(np.float32)
             c = c + (255.0 - c) * f9_ if k9_ == 'b' else c * (1.0 - f9_)
             c = np.clip(c + 0.5, 0, 255).astype(np.uint32); return (v & 0xFF000000) | c[..., 0] | (c[..., 1] << 8) | (c[..., 2] << 16)
-        N3MOD_.set_lut(('lay-bright', k9_, y9_), _bfn); ul_ = True
+        if hasattr(N3MOD_, 'set_lut_chan') and not os.environ.get('SR_LUT_SLOW'):   # m315: per-channel table, cached (fades to white stuttered:
+            c9_ = np.arange(256, dtype=np.float32); c9_ = c9_ + (255.0 - c9_) * f9_ if k9_ == 'b' else c9_ * (1.0 - f9_)   #  ~70 ms per brightness step)
+            N3MOD_.set_lut_chan(('lay-bright', k9_, y9_), np.clip(c9_ + 0.5, 0, 255).astype(np.uint8))
+        else: N3MOD_.set_lut(('lay-bright', k9_, y9_), _bfn)
+        ul_ = True
         mk_ = np.where(m_ == 1, 1, np.where(m_ > 1, 3, 0)).astype(np.uint8)   # (bit 1: through the lookup)
     r_ = N3MOD_.hires(np.ascontiguousarray(S, np.uint8), np.ascontiguousarray(u_, np.uint8), np.ascontiguousarray(mk_, np.uint8), 0, 0, ul_, W, H, scale, gpu_only=gpu_)
     _SCRS[tag] = (1.0, 1.0)
@@ -1247,6 +1266,8 @@ def _super_sfx(rate):
     arr_ = np.round(a_).astype(np.int32); _SUPER_SFX[rate] = arr_; return arr_
 
 GFX_MODES = ['windowed', 'borderless']
+GFX_LANG = [False]   # m315: the F1 'Language' row (European / US ROMs)
+def _gfx_n(): return 8 if GFX_LANG[0] else 7
 GFX_LABEL = {'windowed': 'Windowed', 'borderless': 'Borderless fullscreen'}
 SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings.json')
 NATIVE_OPTS = (0, 2, 3, 4); NATIVE_LABEL = {0: 'Off (DS 3D)', 2: 'Native 2x', 3: 'Native 3x', 4: 'Native 4x (4K)'}   # Addendum 136
@@ -1301,7 +1322,7 @@ def _dgl_log(msg):   # m131: direct-window diagnostics (console + wide/direct_gl
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'direct_gl_log.txt'), 'a') as f_: f_.write(time.strftime('%Y-%m-%d %H:%M:%S ') + msg + '\n')
     except Exception: pass
-BUILD = 'm314'
+BUILD = 'm315'
 def want_direct(st):
     if st.get('direct_gl') is False and st.get('direct_gl_auto') and st.get('direct_gl_auto') != BUILD:   # m133: switched off automatically by an older
         st['direct_gl'] = True; st.pop('direct_gl_auto', None); _dgl_log('new build %s: trying the direct path again' % BUILD)   #  build: one new try
@@ -1509,16 +1530,21 @@ def draw_gfx_menu(screen, sel, st):
     import pygame
     W_, H_ = screen.get_size(); font = pygame.font.Font(None, max(18, H_ // 22)); lh = font.get_linesize() + 6
     rows = [('Display mode', '< %s >' % GFX_LABEL[st['display']]), ('VSync', 'ON' if st['vsync'] else 'OFF'),
-            ('Menu / cutscene screens', 'Side by side' if st.get('menus', 'side') == 'side' else 'Stacked (original)'), ('Scaling filter', '< %s >' % FILTER_LABEL[st.get('filter', 'sharp')]), ('Compositor', 'GPU (OpenGL)' if st.get('gpu', True) else 'CPU'), ('3D resolution (next start)', '< %s >' % NATIVE_LABEL.get(int(st.get('native3d', 0) or 0), 'Off')), ('Display path (next start)', 'Direct OpenGL' if st.get('direct_gl', True) else 'Compatible (SDL)')]
-    bw = int(W_ * 0.6); bh = lh * (len(rows) + 3); x0 = (W_ - bw) // 2; y0 = (H_ - bh) // 2
+            ('Menu / cutscene screens', 'Side by side' if st.get('menus', 'side') == 'side' else 'Stacked (original)'), ('Scaling filter', '< %s >' % FILTER_LABEL[st.get('filter', 'sharp')]), ('Compositor', 'GPU (OpenGL)' if st.get('gpu', True) else 'CPU'), ('3D resolution', '< %s >' % NATIVE_LABEL.get(int(st.get('native3d', 0) or 0), 'Off')), ('Display path', 'Direct OpenGL' if st.get('direct_gl', True) else 'Compatible (SDL)')]
+    if GFX_LANG[0]: rows.append(('Language', '< %s >' % dict(LANGS).get(int(st.get('lang', 1) or 1), 'English')))   # m315: European / US ROMs
+    notes = {5: 'Restart Required', 6: 'Restart Required', 7: 'Restart Required'}   # m315 (user): the three options applied at the next start
+    nfont = pygame.font.Font(None, max(14, H_ // 32)); nh = nfont.get_linesize() + 2; nn_ = sum(1 for i in range(len(rows)) if i in notes)
+    bw = int(W_ * 0.6); bh = lh * (len(rows) + 3) + nh * nn_; x0 = (W_ - bw) // 2; y0 = max(4, (H_ - bh) // 2)
     panel = pygame.Surface((bw, bh), pygame.SRCALPHA); panel.fill((10, 14, 40, 225)); screen.blit(panel, (x0, y0))
     pygame.draw.rect(screen, (90, 140, 255), (x0, y0, bw, bh), 2)
     screen.blit(font.render('GRAPHICS  (F1 to close)', True, (255, 215, 80)), (x0 + 16, y0 + 10))
+    y = y0 + 10 + lh
     for i, (label, state) in enumerate(rows):
-        y = y0 + 10 + lh * (i + 1)
-        if i == sel: pygame.draw.rect(screen, (50, 70, 150), (x0 + 8, y - 3, bw - 16, lh))
+        if i == sel: pygame.draw.rect(screen, (50, 70, 150), (x0 + 8, y - 3, bw - 16, lh + (nh if i in notes else 0)))
         screen.blit(font.render(label, True, (230, 230, 240)), (x0 + 20, y)); t = font.render(state, True, (120, 255, 140)); screen.blit(t, (x0 + bw - t.get_width() - 20, y))
-    screen.blit(font.render('Up/Down select   Enter change   F11 fullscreen', True, (170, 180, 210)), (x0 + 16, y0 + 10 + lh * (len(rows) + 1)))
+        y += lh
+        if i in notes: screen.blit(nfont.render(notes[i], True, (255, 170, 90)), (x0 + 36, y - 6)); y += nh
+    screen.blit(font.render('Up/Down select   Enter change   F11 fullscreen', True, (170, 180, 210)), (x0 + 16, y + lh // 2))
 
 def draw_cheat_menu(screen, sel, flags, lsel=0, lchar=0):
     import pygame
@@ -4333,6 +4359,8 @@ class Compositor:
                     (y0_, y1_, x0_, x1_), so_ = so2_; sub = objv[y0_:y1_, x0_:x1_]   #  pieces near the body. Every piece of an object the test kept now turns gold.
                 if so_.any(): objv[y0_:y1_, x0_:x1_] = blaze_recolor(sub, so_, wide=psel_w is not None) if h[28] == 1 else super_recolor(sub, so_, 2.4, wide=psel_w is not None)   # 2D sprite blues are darker: brighter ramp (no brown)
         _sect('super')
+        if os.environ.get('SR_D3ALOG') and getattr(self, 'cur_f', -1) % 100 == 0:   # debug (m315): 3D layer alpha histogram
+            a9_ = (d3v >> 24) & 31; print('D3A', getattr(self, 'cur_f', -1), np.bincount(a9_[a9_ > 0].ravel(), minlength=32).tolist(), 'st', None if self.native3d_last is None else self.native3d_last['state'][:8].hex(), file=sys.stderr)
         if os.environ.get('SR_WSYNCLOG'):
             print('WSURF', getattr(self, 'cur_f', -1), getattr(self, '_wsurfW', None), 'h23', int(h[23]) if len(h) > 23 else None, 'vy', vy, 'ws', {k_: (v_ if not hasattr(v_, 'shape') else 'arr') for k_, v_ in (getattr(self, '_wsurf', None) or {}).items() if k_ != 'hist'}, file=sys.stderr)
             tr_ = locals().get('tintrow'); tz_ = np.asarray(tr_).reshape(len(tr_), -1).any(1) if tr_ is not None else None; tb_ = int(np.argmax(tz_)) if tz_ is not None and tz_.any() and not tz_.all() else (0 if tz_ is not None and tz_.all() else -1)
@@ -5316,6 +5344,7 @@ def main():
         import pygame; pygame.init()
         LW = max(a.width, (a.width + 1) // 2 * 2, 684)               # logical window; SDL scales it on the GPU (SCALED), not the CPU
         gfx = load_settings(); gfx_prev = 'borderless'
+        GFX_LANG[0] = _rom_region(a.rom) in ('E', 'P') or bool(os.environ.get('SR_LANG_ROW'))   # m315: Language row for US / European ROMs
         globals()['GPU_WANT'] = gfx.get('gpu', True) and os.environ.get('SR_GPU', '1') != '0'
         screen = apply_display((LW, 384), gfx); clock = pygame.time.Clock(); gfx_open = False; gfx_sel = 0
         show_fps = False; fps_t = deque(maxlen=60); fps_font = pygame.font.Font(None, 18); last_img = None
@@ -5539,6 +5568,8 @@ def main():
             touch = 0
             if f % 300 == 0 and screen is not None:                      # heartbeat: shows in the terminal where the game is (diagnosing freezes)
                 print(f'frame {f}: scene {comp.layout} stage {comp.stage.name if comp.stage else "-"}', flush=True)
+            if os.environ.get('SR_TOUCHLOG') and f % 30 == 0:   # debug (m315): touch geometry; DS point for given window points
+                print('TOUCHG', f, 'geom', geom, 'w', last_w, 'lay', comp.layout, 'win', screen.get_size() if screen is not None else None, [(p_, hex(inp.mouse_to_touch(p_, geom, last_w, a.width))) for p_ in [tuple(int(v_) for v_ in q_.split(',')) for q_ in os.environ['SR_TOUCHLOG'].split(';') if ',' in q_]], file=sys.stderr, flush=True)
             if script: mask = script.mask(f); touch = script.touch()
             else:
                 import pygame
@@ -5559,7 +5590,7 @@ def main():
                         if ev.key == pygame.K_F1: gfx_open = not gfx_open; menu_open = False; continue
                         if gfx_open:
                             if ev.key == pygame.K_ESCAPE: gfx_open = False
-                            elif ev.key in (pygame.K_UP, pygame.K_DOWN): gfx_sel = (gfx_sel + (1 if ev.key == pygame.K_DOWN else -1)) % 7
+                            elif ev.key in (pygame.K_UP, pygame.K_DOWN): gfx_sel = (gfx_sel + (1 if ev.key == pygame.K_DOWN else -1)) % _gfx_n()
                             elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_z, pygame.K_SPACE):
                                 if gfx_sel == 0:
                                     i_ = GFX_MODES.index(gfx['display']); gfx['display'] = GFX_MODES[(i_ + 1) % len(GFX_MODES)]
@@ -5569,6 +5600,7 @@ def main():
                                 elif gfx_sel == 2: gfx['menus'] = 'stacked' if gfx.get('menus', 'side') == 'side' else 'side'
                                 elif gfx_sel == 6: gfx['direct_gl'] = not gfx.get('direct_gl', True)
                                 elif gfx_sel == 5: n_ = int(gfx.get('native3d', 0) or 0); gfx['native3d'] = NATIVE_OPTS[(NATIVE_OPTS.index(n_) + (-1 if ev.key == pygame.K_LEFT else 1)) % len(NATIVE_OPTS)] if n_ in NATIVE_OPTS else 0
+                                elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = int(gfx.get('lang', 1) or 1); gfx['lang'] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if ev.key == pygame.K_LEFT else 1)) % len(l_)]
                                 else: screen = apply_display((LW, 384), gfx)
                                 save_settings(gfx)
                             continue
@@ -5586,7 +5618,7 @@ def main():
                     if e_ == 'gfx': gfx_open = not gfx_open; menu_open = False; continue   # Addendum 93: F1 menu from the pad (Back + LB)
                     if gfx_open:                                           # F1 menu: d-pad up/down moves, left/right/A/B changes, Guide or Back+Start closes
                         if e_ == 'toggle': gfx_open = False
-                        elif e_ in ('up', 'down'): gfx_sel = (gfx_sel + (1 if e_ == 'down' else -1)) % 7
+                        elif e_ in ('up', 'down'): gfx_sel = (gfx_sel + (1 if e_ == 'down' else -1)) % _gfx_n()
                         elif e_ in ('left', 'right', 'ok'):
                             if gfx_sel == 0: i_ = GFX_MODES.index(gfx['display']); gfx['display'] = GFX_MODES[(i_ + 1) % len(GFX_MODES)]; screen = apply_display((LW, 384), gfx)
                             elif gfx_sel == 1: gfx['vsync'] = not gfx['vsync']; screen = apply_display((LW, 384), gfx)
@@ -5595,6 +5627,7 @@ def main():
                             elif gfx_sel == 4: gfx['gpu'] = not gfx.get('gpu', True); globals()['GPU_WANT'] = gfx['gpu'] and os.environ.get('SR_GPU', '1') != '0'
                             elif gfx_sel == 6: gfx['direct_gl'] = not gfx.get('direct_gl', True)
                             elif gfx_sel == 5: n_ = int(gfx.get('native3d', 0) or 0); gfx['native3d'] = NATIVE_OPTS[(NATIVE_OPTS.index(n_) + (-1 if e_ == 'left' else 1)) % len(NATIVE_OPTS)] if n_ in NATIVE_OPTS else 0
+                            elif gfx_sel == 7 and GFX_LANG[0]: l_ = [k_ for k_, _ in LANGS]; c_ = int(gfx.get('lang', 1) or 1); gfx['lang'] = l_[((l_.index(c_) if c_ in l_ else 0) + (-1 if e_ == 'left' else 1)) % len(l_)]
                             save_settings(gfx)
                         continue
                     if e_ == 'toggle': menu_open = not menu_open
@@ -5726,6 +5759,7 @@ def main():
                 import pygame; t6 = time.time(); _flip(wait=False); fw_ = time.time() - t6 + DGL.pop('pt', 0.0); stats['flip'] = stats.get('flip', 0) + fw_; pflip[0] = False   # (m134: + the own-context present time)
                 clock.tick() if (gfx.get('vsync', True) and _hz60() and not DGL.get('scr_novs')) else (clock.tick(60) if (gfx.get('vsync', True) and not DGL.get('scr_novs')) else (_pace60(), clock.tick()))   # m182: deadline pacing only with VSync off (m181 with VSync on: 46.9 fps, the two clocks fought)
             (img, ingame), ct_ = fut_.result(); seen[comp.last] += 1; _gc_scene(comp.last); t3 = time.time(); stats['comp'] += ct_   # compose time itself (not the overlapped VSync wait)
+            if os.environ.get('SR_FTIME'): print('FT', getattr(comp, 'cur_f', -1), '%.1f' % (ct_ * 1000), comp.last, file=sys.stderr)   # m315 debug: compose ms per frame
             DGL['scr_novs'] = bool(DGL['on'] and getattr(comp, '_dsframe', False) and os.environ.get('SR_SCR_NOVSYNC'))   # m249 (user: tearing on the menus): VSync stays on there too (the menu 3D now stays on the GPU, see screen_hires_lay); SR_SCR_NOVSYNC=1: m187's menu VSync off   # m187 (user: hub 54.5 fps in the direct window, 59.8 on SDL; 60.0 with VSync off): these screens read 3D back every second frame, and in the renderer's own context a read after a VSync swap waits for the display refresh. Presented without VSync, paced by the 60 Hz schedule
             if os.environ.get('SR_COMPLOG'): print('COMPT', f, '%.1f' % (ct_ * 1000), comp.last, file=sys.stderr, flush=True)   # m183 (development): compose ms per frame
             r0f = passes.get(0, {})
