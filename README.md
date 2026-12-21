@@ -14,9 +14,23 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
 
 **No game data is included. You need your own legally dumped ROMs.**
 
+Built with the following Supported Version ROM versions. All three are the US (North American) versions, original release, revision 0. Other ROM builds may work, but are not fully tested.
+Game	ROM file	Header title / code	Size	SHA-1
+Sonic Rush	(rename to sr.nds)	SONIC RUSH / ASCE	67,108,864 (64 MiB)	bc617530bb9b6e4179f2e54d7816c38676812dde
+Sonic Rush Adventure	(rename to sra.nds)	SONICRUSHADV / A3YE	67,108,864 (64 MiB)	6c96c4a702b0b033661acf5be921f40225b36769
+Sonic Colors	(rename to scol.nds)	SONICCOLORS / BXSE	60,293,628 (trimmed)	56ea4bc79eead4c991443fcd36db190a4e6ec6a6
+
+Other hashes:
+
+ROM file	CRC32	MD5	SHA-256
+sr.nds	3d630830	bd4dcf6ad27de0e3212b8c67864df0ec	9fb3c797f08fd69d7f52f1266d2f0ab6c37727a3b4e808910d5d5a9599b26986
+sra.nds	b4635e22	049992a51f2a2f8e616ae1c55975e93e	0c6cca0e21c6f1ac0b52ad9929a597af3184798cbf13b7e4565cdf8db4a583e5
+scol.nds	350da0bc	2d950390990d9f47d2dc2b8021b7dc4d	ad850f395461f562c5e5d29c2be624c2d861a796dd18085779388371a41d6192
+
+The Colors ROM is a trimmed dump: the unused padding at the end of the cartridge image was cut off, so it's smaller than the full 64 MiB. The game runs the same either way, but its hashes won't match databases that list full-size dumps (such as No-Intro). Someone with an untrimmed copy of the same version gets different hashes from the ones above.
+
 ## Features
 
-<<<<<<< HEAD
 - **True widescreen in stages and bosses.** Every game gets a full 16:9 view. Objects past the DS screen edge stay alive and visible,
   and the DS 128-sprite limit is lifted.
 - **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and
@@ -30,7 +44,6 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
   acts as the stylus on the touch screen.
 - **Save states, a launcher and gamepad support.**
 =======
->>>>>>> 6866f05514699d8d42e94797d98b96084d8c99d6
 
 ## Requirements
 
