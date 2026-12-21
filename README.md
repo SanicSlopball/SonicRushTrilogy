@@ -1,4 +1,4 @@
-# SonicRushWide: Rush Super Widescreen Trilogy Edition
+# SonicRushWide: Rush Widescreen Trilogy
 
 SonicRushWide is a native 16:9 widescreen wrapper for the three Nintendo DS "Rush" games:
 
@@ -14,42 +14,43 @@ what the game itself draws: object and sprite ranges, the camera view and the 3D
 
 **No game data is included. You need your own legally dumped ROMs.**
 
-Built with the following Supported Version ROM versions. All three are the US (North American) versions, original release, revision 0. Other ROM builds may work, but are not fully tested.
-Game	ROM file	Header title / code	Size	SHA-1
-Sonic Rush	(rename to sr.nds)	SONIC RUSH / ASCE	67,108,864 (64 MiB)	bc617530bb9b6e4179f2e54d7816c38676812dde
-Sonic Rush Adventure	(rename to sra.nds)	SONICRUSHADV / A3YE	67,108,864 (64 MiB)	6c96c4a702b0b033661acf5be921f40225b36769
-Sonic Colors	(rename to scol.nds)	SONICCOLORS / BXSE	60,293,628 (trimmed)	56ea4bc79eead4c991443fcd36db190a4e6ec6a6
-
-Other hashes:
-
-ROM file	CRC32	MD5	SHA-256
-sr.nds	3d630830	bd4dcf6ad27de0e3212b8c67864df0ec	9fb3c797f08fd69d7f52f1266d2f0ab6c37727a3b4e808910d5d5a9599b26986
-sra.nds	b4635e22	049992a51f2a2f8e616ae1c55975e93e	0c6cca0e21c6f1ac0b52ad9929a597af3184798cbf13b7e4565cdf8db4a583e5
-scol.nds	350da0bc	2d950390990d9f47d2dc2b8021b7dc4d	ad850f395461f562c5e5d29c2be624c2d861a796dd18085779388371a41d6192
-
-The Colors ROM is a trimmed dump: the unused padding at the end of the cartridge image was cut off, so it's smaller than the full 64 MiB. The game runs the same either way, but its hashes won't match databases that list full-size dumps (such as No-Intro). Someone with an untrimmed copy of the same version gets different hashes from the ones above.
-
 ## Features
 
 - **True widescreen in stages and bosses.** Every game gets a full 16:9 view. Objects past the DS screen edge stay alive and visible,
   and the DS 128-sprite limit is lifted.
-- **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and
-  results screens. (Restart required when changing resolution scale in the F1 settings menu)
+- **High-resolution 3D** at 2x, 3x or 4x, drawn by an OpenGL 3.3 renderer. This covers stages, bosses, menus, cut-scenes and results
+  screens. (Restart required when changing resolution scale in the F1 settings menu)
 - **HUD in the corners** of the wide view.
-- **Widescreen Bosses for the 3 games.** In Sonic Rush the main boss screen becomes the default screen, while the boss health is visible when pausing. In Rush Adventure, you need to enable Widescreen Bosses from the F2 menu for this feature. In Sonic Colors, both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own files. Like Rush Adventure, toggle it in F2; it is on by default.
+- **Widescreen Bosses** for the 3 games. In Sonic Rush the main boss screen becomes the default screen, while the boss health is
+  visible when pausing. In Rush Adventure, you need to enable Widescreen Bosses from the F2 menu for this feature. In Sonic Colors,
+  both arena screens are widened (16:9 stacked), with the arena backgrounds taken from the game's own files. Like Rush Adventure,
+  toggle it in F2; it is on by default.
 - **Super forms** for Sonic and Blaze in all three games (cheat menu), using the games' own Super models. They are built from your
   ROM the first time each game starts (a few seconds) and kept in `wide/supermodels`; none are shipped.
 - **Language choice** for US and European ROMs (F1).
 - **Menus, cut-scenes and special stages** show the two DS screens side by side (or stacked) at their own aspect ratio. The mouse
   acts as the stylus on the touch screen.
 - **Save states, a launcher and gamepad support.**
-=======
 
-## Requirements
+## Tested ROMs
 
-- Windows 10/11, 64-bit.
-- A GPU with OpenGL 3.3 for the high-resolution 3D. Without it the games still run, with the 3D at the DS resolution.
-- Your own ROM dumps of the games (any of the three).
+The project was developed and tested with the US versions, original release (revision 0):
+
+| Game | Header code | Size (bytes) | SHA-1 |
+|---|---|---|---|
+| Sonic Rush | ASCE | 67,108,864 | `bc617530bb9b6e4179f2e54d7816c38676812dde` |
+| Sonic Rush Adventure | A3YE | 67,108,864 | `6c96c4a702b0b033661acf5be921f40225b36769` |
+| Sonic Colors | BXSE | 60,293,628 (trimmed) | `56ea4bc79eead4c991443fcd36db190a4e6ec6a6` |
+
+| Game | CRC32 | MD5 |
+|---|---|---|
+| Sonic Rush | `3d630830` | `bd4dcf6ad27de0e3212b8c67864df0ec` |
+| Sonic Rush Adventure | `b4635e22` | `049992a51f2a2f8e616ae1c55975e93e` |
+| Sonic Colors | `350da0bc` | `2d950390990d9f47d2dc2b8021b7dc4d` |
+
+The Sonic Colors dump used here is trimmed: the unused padding at the end of the cartridge image was removed. An untrimmed (full
+64 MiB) dump of the same version has different hashes but plays the same. Other regions (European: ASCP / A3YP / BXSP; Japanese:
+ASCJ / A3YJ / BXSJ) start too, but they haven't been tested.
 
 ## Quick start (Windows build)
 
@@ -85,7 +86,6 @@ few extra seconds while its Super models are built from your ROM.
 ## Options
 
 **Graphics (F1)**
-<<<<<<< HEAD
 
 | Option | Choices |
 |---|---|
@@ -97,19 +97,13 @@ few extra seconds while its Super models are built from your ROM.
 | 3D resolution | Off (DS 3D) / 2x / 3x / 4x (4K) |
 | Display path | Direct OpenGL (default) / Compatible (SDL) |
 | Language (US and European ROMs) | English / Français / Deutsch / Italiano / Español |
-=======
-- *3D resolution*: Off / 2x / 3x / 4x. Restart the game after changing it. Enabled within the F1 menu's settings.
-- *Display path*: Direct OpenGL (the default) or Compatible. If Direct OpenGL fails to start, the next start falls back to Compatible.
-
-**Cheats (F2)**: level select, unlimited rings and lives, Super forms, unlock all 7 emeralds.
->>>>>>> 6866f05514699d8d42e94797d98b96084d8c99d6
 
 3D resolution, Display path and Language are marked **Restart Required**: they apply the next time the game starts. If Direct
 OpenGL fails to start, the next start falls back to Compatible by itself. Language sets the DS system language, which the game uses
 for its text; if the ROM doesn't include that language, the game uses its default.
 
 **Cheats (F2)**: Level Select (with the character to play), Super Forms, Unlock Emeralds, Unlimited Rings, Unlimited Boost,
-Unlimited Lives, Unlimited Time, and Widescreen bosses (Colors only).
+Unlimited Lives, Unlimited Time, and Widescreen bosses (Rush Adventure: listed as beta, off by default; Colors: on by default).
 
 Super form rules in Sonic Rush:
 - Super Sonic needs the Super Forms cheat or all 7 Chaos Emeralds.
